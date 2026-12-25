@@ -1,0 +1,46 @@
+[package]
+name = "glassapp"
+version = "0.4.1"
+edition = "2024"
+description = "GlassApp desktop WhatsApp client backend"
+
+[lib]
+name = "glassapp_lib"
+crate-type = ["rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros", "fs"] }
+rusqlite = { version = "0.37", features = ["bundled"] }
+whatsapp-rust = { git = "https://github.com/oxidezap/whatsapp-rust", rev = "719f29498124acaede51c555c8f1c7a1c423fb3d", default-features = false, features = ["sqlite-storage", "tokio-transport", "tokio-runtime", "ureq-client", "tokio-native", "voip-relay-native", "voip-mlow", "voip-libopus"] }
+wacore = { git = "https://github.com/oxidezap/whatsapp-rust", rev = "719f29498124acaede51c555c8f1c7a1c423fb3d", default-features = false }
+async-channel = "2.5"
+bytes = "1"
+base64 = "0.22"
+directories = "6"
+anyhow = "1"
+log = "0.4"
+env_logger = "0.11"
+cpal = "0.18"
+# 0.14.11 changed its default key to P-384, which the encrypted call channel cannot use: every
+# call ended as soon as it was answered. Remove with a whatsapp-rust newer than 2026-12-08.
+rcgen = { version = "=0.14.10", default-features = false, features = ["ring"] }
+ureq = { version = "3.5", default-features = false, features = ["rustls"] }
+url = "2"
+rfd = "0.18"
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.56"
+tauri-winrt-notification = "=0.8.1"
+
+[profile.dev]
+debug = 0
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3

@@ -1,0 +1,70 @@
+# Change log
+
+## 0.4.1 · Versión preliminar para Windows
+
+- El video de la otra persona se ve al derecho y tu vista previa ya no sale invertida.
+- Flechas junto al micrófono y la cámara para cambiar de micrófono, altavoz o cámara sin salir de la llamada. La cámara también se elige en Ajustes, Audio y llamadas.
+- Si Windows corta el micrófono o el altavoz durante una llamada, GlassApp lo vuelve a abrir.
+- La llamada muestra quién está en silencio.
+- Si alguien más llama durante una llamada, se puede rechazar o colgar la primera y contestar.
+- Los mensajes nuevos se avisan con notificaciones de Windows, en lugar de la ventana propia. Un clic abre el chat.
+- Al abrir un chat ya se puede escribir, sin hacer clic en el cuadro de texto.
+- El clic derecho sobre una palabra mal escrita ofrece correcciones.
+- Los stickers se descargan al llegar. Una descarga que se queda sin respuesta vuelve a empezar sola.
+- Las llamadas perdidas quedan en el chat, que sube al principio de la lista.
+- Preguntar a Meta AI por una imagen la adjunta.
+- Los estados que su autor borra desaparecen también de GlassApp.
+
+## 0.4.0 · Versión preliminar para Windows
+
+- Videollamadas, y pasar de voz a video durante la llamada.
+- La llamada ocupa una tarjeta que se puede mover y deja usar los chats. También se puede sacar a una ventana aparte, que aparece sola al minimizar GlassApp.
+- El otro teléfono ve cuando silencias el micrófono.
+- Ventana emergente con los mensajes nuevos, en lugar de los avisos de Windows. Se cambia en Ajustes, Notificaciones.
+- Tono de llamada, que se puede quitar en Ajustes, Notificaciones.
+- Las ondas se mueven con tu voz al grabar un audio.
+- Descargar trae el archivo a GlassApp; la segunda vez pregunta dónde guardarlo.
+
+## 0.3.0 · Versión preliminar para Windows
+
+- Barra de ventana propia en lugar de la de Windows.
+- Pantalla de carga con el avance mientras WhatsApp entrega lo que llegó con GlassApp cerrado. Si la conexión se corta un momento, los chats siguen a la vista.
+- Visor de documentos: PDF con páginas, zoom y búsqueda, tablas CSV, texto, imágenes, audio y vídeo. La primera página se ve en el chat.
+- Guardar un archivo pregunta dónde.
+- Vistas previas de enlaces leídas de la propia página. Solo las de sitios conocidos se cargan solas; las demás esperan un clic.
+- Audios en una sola línea, con la onda real de la nota de voz.
+- Stickers animados del formato nuevo, marca de audio en los guardados y botón para guardar desde el chat.
+- Escribir ya no hace que alguien aparezca en línea. Mientras escribe se ve una burbuja con tres puntos.
+- Las copias en HD ya no aparecen como fotos o vídeos repetidos.
+- Contestar y hacer llamadas vuelve a conectar el audio. Si algo falla, también se cuelga en el otro teléfono.
+- Ventana emergente para contestar o rechazar cuando GlassApp no está al frente. Se quita en Ajustes, Notificaciones.
+- Las fotos de perfil se renuevan antes de que caduque su enlace. En los grupos también se ve la de quien no tiene un chat contigo.
+- Se piden una sola vez al teléfono los mensajes que la versión 0.1.1 perdió al conectar.
+
+## 0.2.0 · Versión preliminar para Windows
+
+- Interfaz nueva, Renglones, con logo e iconos nuevos.
+- Tema Cristal en Ajustes, Apariencia: fondo a elegir o imagen propia, tono, transparencia y bordes que doblan la luz.
+- Las consultas a la base de datos ya no bloquean la ventana ni esperan a que termine una escritura.
+- Fijar, archivar, silenciar, favoritos, bloqueos, destacados, contactos, vaciar y eliminar chats se confirman primero con WhatsApp. Los cambios hechos en el teléfono también llegan aquí.
+- Los estados se preparan antes de abrirlos, conservan lo visto en el teléfono y desaparecen a las 24 horas.
+- Visor de fotos y vídeos rehecho, con menú de clic derecho.
+- Los errores se muestran en un aviso breve.
+
+## 0.1.1 · Windows preview
+
+- Review multiple attachments from drag and drop, the file picker or clipboard. Send in sequence and retry failed files separately.
+- Preserve drafts when switching tabs and route private replies to the selected recipient.
+- Search by filename and sender, exclude revoked results and open channels in the read-only feed.
+- Preserve channel selection while filtering and keep status playback order stable.
+
+## 0.1.0 · Windows preview
+
+- Verify the linked account before exposing local history. Roll back failed account changes.
+- Retry interrupted sign-out and allow optional local history removal.
+- Restrict download handling, validate web links and enforce payload size limits.
+- Keep Meta AI drafts scoped to their destination and paginate messages sent in the same second.
+- Add optional Windows sign-in startup, tray controls and local history size.
+- Add focus privacy, notification controls and native audio device selection.
+- Disable outgoing video until end-to-end media transport is available.
+- Separate browser fixtures from desktop builds and prepare Windows CI and draft releases.

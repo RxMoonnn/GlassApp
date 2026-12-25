@@ -1,0 +1,263 @@
+/* ===== Cristal: frosted panels floating over a backdrop. Builds on the Renglones layer. ===== */
+[data-look="cristal"] {
+  --glass-rgb: 16, 15, 48;
+  --page: #2c2a78;
+  --plane: transparent;
+  --elevated: #232052;
+  --accent-blue: #c9c4ff;
+  --on-accent: #1b1746;
+  --switch-off: #7d79ae;
+  --danger: #ffb9c6;
+  --text-primary: #f4f3ff;
+  --text-secondary: #d0cdee;
+  --text-tertiary: #c9c6ea;
+  --surface-hover: rgba(255, 255, 255, 0.09);
+  --surface-active: rgba(255, 255, 255, 0.16);
+  --input-bg: rgba(255, 255, 255, 0.12);
+  --divider-color: rgba(255, 255, 255, 0.14);
+  --bubble-solid: #5d55dc;
+  --bubble-them-border: var(--rim);
+  --bubble-them-bg: rgba(27, 25, 70, 0.88);
+  --rim-top: rgba(255, 255, 255, 0.34);
+  --rim: rgba(255, 255, 255, 0.12);
+  --lens-bg: rgba(16, 15, 48, 0.42);
+  --panel-shadow: 0 10px 30px rgba(5, 4, 30, 0.35);
+  --bubble-me-bg: var(--bubble-solid);
+  --bubble-me-text: #ffffff;
+  --bubble-me-meta: #f1f0ff;
+  --panel-bg: rgba(var(--glass-rgb), var(--panel-alpha, 0.63));
+  --panel-edge: inset 1px 1px 1px var(--rim-top), inset -1px -1px 1px var(--rim), inset 0 0 0 1px var(--rim);
+}
+[data-look="cristal"][data-theme="light"] {
+  --glass-rgb: 255, 255, 255;
+  --page: #a9aeea;
+  --plane: transparent;
+  --elevated: #f4f3ff;
+  --accent-blue: #4a43c9;
+  --on-accent: #ffffff;
+  --switch-off: #6e6c95;
+  --danger: #a3122f;
+  --text-primary: #17163a;
+  --text-secondary: #403f69;
+  --text-tertiary: #454470;
+  --surface-hover: rgba(255, 255, 255, 0.4);
+  --surface-active: rgba(255, 255, 255, 0.72);
+  --input-bg: rgba(255, 255, 255, 0.6);
+  --divider-color: rgba(40, 34, 120, 0.16);
+  --bubble-solid: #4a43c9;
+  --bubble-them-border: var(--rim);
+  --bubble-me-bg: var(--bubble-solid);
+  --bubble-them-bg: rgba(248, 247, 255, 0.9);
+  --rim-top: rgba(255, 255, 255, 0.95);
+  --rim: rgba(255, 255, 255, 0.45);
+  --lens-bg: rgba(255, 255, 255, 0.46);
+  --panel-shadow: 0 10px 30px rgba(52, 44, 130, 0.16);
+}
+[data-look="cristal"][data-accent="plum"] { --accent-blue: #f3bdea; --on-accent: #33102d; --bubble-solid: #8f3f82; --bubble-me-bg: var(--bubble-solid); }
+[data-look="cristal"][data-accent="tile"] { --accent-blue: #ffc4ae; --on-accent: #3a1406; --bubble-solid: #a8461f; --bubble-me-bg: var(--bubble-solid); }
+[data-look="cristal"][data-accent="charcoal"] { --accent-blue: #e2e4ec; --on-accent: #16181d; --bubble-solid: #4a4e59; --bubble-me-bg: var(--bubble-solid); }
+[data-look="cristal"][data-theme="light"][data-accent="plum"] { --accent-blue: #7f2f73; --on-accent: #ffffff; --bubble-solid: #87357a; --bubble-me-bg: var(--bubble-solid); }
+[data-look="cristal"][data-theme="light"][data-accent="tile"] { --accent-blue: #8f3515; --on-accent: #ffffff; --bubble-solid: #a8431f; --bubble-me-bg: var(--bubble-solid); }
+[data-look="cristal"][data-theme="light"][data-accent="charcoal"] { --accent-blue: #33363d; --on-accent: #ffffff; --bubble-solid: #33363d; --bubble-me-bg: var(--bubble-solid); }
+
+/* Backdrop */
+.cristal-wall {
+  position: absolute;
+  inset: 0;
+  background: var(--page) center / cover;
+}
+.cristal-wall[data-wall="flower"],
+.cristal-swatch[data-wall="flower"] { background-image: url("./assets/cristal/flor-oscura.jpg"); }
+[data-theme="light"] .cristal-wall[data-wall="flower"],
+[data-theme="light"] .cristal-swatch[data-wall="flower"],
+.theme-preview-cristal { background-image: url("./assets/cristal/flor-clara.jpg"); }
+[data-wall="dawn"] { background-image: linear-gradient(115deg, #1c2c78, #4a3f93 55%, #7d4c86); }
+[data-wall="lagoon"] { background-image: linear-gradient(115deg, #0d4257, #1d6179 50%, #3f5796); }
+[data-theme="light"] [data-wall="dawn"] { background-image: linear-gradient(115deg, #6f9bf4, #a9a6ec 55%, #e6bfe2); }
+[data-theme="light"] [data-wall="lagoon"] { background-image: linear-gradient(115deg, #62b0d0, #8cc7de 50%, #c3d3f4); }
+/* Any picture can sit behind the text, so it is washed towards the tone of the panels. */
+.cristal-wall[data-wall="custom"]::after {
+  position: absolute;
+  inset: 0;
+  background: rgba(16, 15, 48, 0.45);
+  content: "";
+}
+[data-theme="light"] .cristal-wall[data-wall="custom"]::after { background: rgba(255, 255, 255, 0.38); }
+
+/* Linking screen */
+[data-look="cristal"] .cristal-wall + main { position: relative; }
+[data-look="cristal"] .cristal-wall + main > .my-auto {
+  align-self: center;
+  border-radius: 36px;
+  padding: 48px 56px;
+}
+
+[data-look="cristal"] .cristal-wall + main > p { color: var(--text-primary) !important; }
+
+/* Panels */
+[data-look="cristal"] .app-frame { gap: 12px; padding: 14px; }
+[data-look="cristal"] :is(
+  .nav-rail,
+  .chat-list,
+  .side-panel,
+  .cristal-wall + main > .my-auto,
+  .workspace[data-tab="chats"] .chat-head > *,
+  .workspace[data-tab]:not([data-tab="chats"]) section > .chat-list ~ *,
+  .workspace[data-tab]:not([data-tab="chats"]) > div > section:not(:has(> .chat-list))
+) {
+  border: 0;
+  background: var(--panel-bg);
+  -webkit-backdrop-filter: blur(28px) saturate(1.5);
+  backdrop-filter: blur(28px) saturate(1.5);
+  box-shadow: var(--panel-edge), var(--panel-shadow);
+}
+[data-look="cristal"] .nav-rail { border-radius: 32px; padding-block: 10px; }
+[data-look="cristal"] .nav-rail-item { border-radius: 22px; }
+[data-look="cristal"] .chat-list { border-radius: 28px; }
+[data-look="cristal"] .chat-list .nav-rail-item { border-radius: 18px; }
+[data-look="cristal"] .workspace section:has(> .chat-list) { gap: 12px; overflow: visible; }
+[data-look="cristal"] .workspace[data-tab]:not([data-tab="chats"]) section > .chat-list ~ *,
+[data-look="cristal"] .workspace[data-tab]:not([data-tab="chats"]) > div > section:not(:has(> .chat-list)) {
+  overflow: hidden;
+  border-radius: 28px;
+}
+[data-look="cristal"] .workspace .chat-list ~ .glass-scroll { overflow-y: auto; }
+/* A side panel inside an already frosted view only needs its own edge. */
+[data-look="cristal"] .workspace[data-tab]:not([data-tab="chats"]) .side-panel {
+  border-left: 1px solid var(--divider-color);
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+
+/* An animated ancestor isolates its layers, which would leave the panels with nothing to blur. */
+[data-look="cristal"] .workspace section.animate-view-in { animation: none; }
+
+/* Chat header: two capsules over the backdrop */
+[data-look="cristal"] .workspace[data-tab="chats"] .chat-head {
+  height: auto;
+  gap: 12px;
+  border: 0;
+  padding: 0 0 8px;
+}
+[data-look="cristal"] .workspace[data-tab="chats"] .chat-head > * {
+  flex: 0 1 auto;
+  border-radius: 28px;
+  padding: 6px;
+}
+[data-look="cristal"] .workspace[data-tab="chats"] .chat-head > button:first-child { padding: 8px 22px 8px 10px; }
+[data-look="cristal"] .icon-btn { border-radius: 22px; }
+
+/* Messages. Bubbles are nearly solid and carry no blur of their own: a chat can show dozens. */
+[data-look="cristal"] .bubble-me,
+[data-look="cristal"] .bubble-them { box-shadow: inset 0 0 0 1px var(--rim), 0 4px 14px rgba(30, 24, 100, 0.18) !important; }
+[data-look="cristal"] .bubble-me { border-radius: 20px 20px 6px 20px; }
+[data-look="cristal"] .bubble-them { padding: 9px 14px; border-radius: 20px 20px 20px 6px; }
+[data-look="cristal"] .media-bubble { padding: 3px; }
+[data-look="cristal"] .bubble-me {
+  --accent-blue: #ffffff;
+  --accent-green: #ffffff;
+  --on-accent: var(--bubble-solid);
+  --text-primary: #ffffff;
+  --text-secondary: #f1f0ff;
+  --text-tertiary: #f1f0ff;
+  --surface-hover: rgba(255, 255, 255, 0.14);
+  --surface-active: rgba(255, 255, 255, 0.2);
+  --divider-color: rgba(255, 255, 255, 0.26);
+}
+
+/* Text that would otherwise sit straight on the backdrop */
+[data-look="cristal"] .msg-list .history-btn { border-radius: 14px; background: var(--bubble-them-bg); }
+[data-look="cristal"] .day-label { border-radius: 14px; background: var(--bubble-them-bg); }
+
+/* Message bar */
+[data-look="cristal"] .composer {
+  border-radius: 28px;
+  padding: 6px;
+  background: var(--lens-bg);
+  -webkit-backdrop-filter: blur(12px) saturate(1.3);
+  backdrop-filter: blur(12px) saturate(1.3);
+  box-shadow: var(--panel-edge), var(--panel-shadow);
+}
+[data-look="cristal"][data-lens="on"] .composer[data-lens-ready] {
+  -webkit-backdrop-filter: blur(3px) url(#cristal-lens) saturate(1.3);
+  backdrop-filter: blur(3px) url(#cristal-lens) saturate(1.3);
+}
+[data-look="cristal"] .composer:focus-within { box-shadow: var(--panel-edge), 0 0 0 2px var(--accent-blue); }
+
+/* Menus, dialogs and toasts */
+[data-look="cristal"] :is(.liquid-glass, .liquid-glass-panel, .liquid-glass-pill, .u477-pk) {
+  border-color: transparent !important;
+  background: rgba(var(--glass-rgb), 0.92) !important;
+  -webkit-backdrop-filter: blur(30px) saturate(1.6) !important;
+  backdrop-filter: blur(30px) saturate(1.6) !important;
+  box-shadow: var(--panel-edge), var(--shadow-pop) !important;
+}
+[data-look="cristal"] :is(.liquid-glass, .liquid-glass-panel, .u477-pk) :is(.liquid-glass, .liquid-glass-panel, .liquid-glass-pill) {
+  background: var(--surface-hover) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  box-shadow: inset 0 0 0 1px var(--divider-color) !important;
+}
+[data-look="cristal"] .btn-quiet,
+[data-look="cristal"] .btn-danger { border-radius: 22px; }
+
+[data-look="cristal"]:not([data-theme="light"]) .fixed {
+  --surface-hover: rgba(255, 255, 255, 0.09);
+  --surface-active: rgba(255, 255, 255, 0.16);
+  --input-bg: rgba(255, 255, 255, 0.12);
+  --divider-color: rgba(255, 255, 255, 0.14);
+}
+[data-look="cristal"][data-theme="light"] .fixed {
+  --surface-hover: rgba(74, 67, 201, 0.08);
+  --surface-active: rgba(74, 67, 201, 0.14);
+  --input-bg: rgba(74, 67, 201, 0.08);
+}
+[data-look="cristal"] [role="menu"] .text-rose-400 { color: var(--danger); }
+
+/* The media viewer is dark in both tones, so its controls always use dark glass. */
+[data-look="cristal"] .media-viewer {
+  --glass-rgb: 16, 15, 48;
+  --rim-top: rgba(255, 255, 255, 0.34);
+  --rim: rgba(255, 255, 255, 0.12);
+  --panel-edge: inset 1px 1px 1px var(--rim-top), inset -1px -1px 1px var(--rim), inset 0 0 0 1px var(--rim);
+}
+[data-look="cristal"] .media-viewer .liquid-glass-pill { background: rgba(var(--glass-rgb), 0.7) !important; }
+
+/* Settings */
+.theme-tile {
+  display: flex;
+  cursor: pointer;
+  flex-direction: column;
+  gap: 8px;
+  border: 2px solid transparent;
+  border-radius: 16px;
+  padding: 7px;
+  text-align: left;
+  font-size: 14px;
+  font-weight: 500;
+}
+.theme-tile[aria-pressed="true"] { border-color: var(--accent-blue); font-weight: 600; }
+.theme-preview-cristal { position: relative; background-position: center; background-size: cover; }
+.theme-preview-cristal span { position: absolute; border-radius: 7px; background: rgba(255, 255, 255, 0.85); }
+.theme-preview-cristal span:nth-child(1) { inset: 8px auto 8px 8px; width: 28%; border-radius: 9px; background: rgba(255, 255, 255, 0.62); }
+.theme-preview-cristal span:nth-child(2) { bottom: 32px; left: 40%; width: 34%; height: 13px; }
+.theme-preview-cristal span:nth-child(3) { right: 10px; bottom: 11px; width: 34%; height: 13px; background: #4a43c9; }
+.cristal-swatch {
+  display: flex;
+  height: 64px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background-position: center;
+  background-size: cover;
+}
+.cristal-swatch[data-wall="custom"] { box-shadow: inset 0 0 0 1px var(--text-tertiary); }
+.cristal-tones { display: flex; flex: none; border-radius: 24px; padding: 3px; background: var(--surface-hover); box-shadow: inset 0 0 0 1px var(--divider-color); }
+.cristal-tones button { height: 38px; cursor: pointer; border-radius: 20px; padding: 0 14px; font-size: 14px; font-weight: 600; }
+.cristal-tones button[aria-pressed="true"] { background: var(--accent-blue); color: var(--on-accent); }
+
+@media (prefers-reduced-transparency: reduce) {
+  [data-look="cristal"] { --panel-alpha: 0.95 !important; }
+}
