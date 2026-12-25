@@ -1,5 +1,9 @@
 # Change log
 
+## 0.5.2 · Versión preliminar para Windows
+
+- Un estado se queda en pausa mientras se mantiene presionado y sigue al soltarlo.
+
 ## 0.5.1 · Versión preliminar para Windows
 
 - Los estados de una persona siguen en el primero que falta por ver, esperan un segundo antes de empezar y arrancan sin sonido.

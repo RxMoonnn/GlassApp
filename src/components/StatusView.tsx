@@ -273,7 +273,9 @@ export function StatusView({
   // The author can see who watched, so nothing plays or counts as seen before the person asks.
   const [begun, setBegun] = useState(Boolean(openGroup));
   const [pausedByUser, setIsPaused] = useState(false);
-  const isPaused = pausedByUser || !begun;
+  // Pressing on the story holds it still until it is released.
+  const [held, setHeld] = useState(false);
+  const isPaused = pausedByUser || held || !begun;
   const [isReplyFocused, setIsReplyFocused] = useState(false);
   const [muted, setMuted] = useState(true);
   const [progress, setProgress] = useState(0); // 0..1 for current segment
@@ -390,6 +392,14 @@ export function StatusView({
     setBegun(true);
     setIsPaused(false);
   }, [begun]);
+
+  useEffect(() => {
+    if (!held) return;
+    const release = () => setHeld(false);
+    const events = ["pointerup", "pointercancel", "blur"];
+    events.forEach((name) => window.addEventListener(name, release));
+    return () => events.forEach((name) => window.removeEventListener(name, release));
+  }, [held]);
 
   const togglePaused = useCallback(() => {
     if (begun) setIsPaused((p) => !p);
@@ -798,7 +808,18 @@ export function StatusView({
           </button>
 
           {/* Main Story Card */}
-          <div className="relative h-full max-h-[min(94vh,1000px)] aspect-[9/16] max-w-[min(620px,100%)] shrink-0 overflow-hidden rounded-[20px] bg-black/70">
+          <div
+            data-story
+            onPointerDown={(e) => {
+              const target = e.target as Element;
+              if (e.button !== 0 || target.closest("button, input, textarea, form")) return;
+              // Keeps the release even when it happens outside the window.
+              e.currentTarget.setPointerCapture?.(e.pointerId);
+              setHeld(true);
+            }}
+            onDragStart={(e) => e.preventDefault()}
+            className="relative h-full max-h-[min(94vh,1000px)] aspect-[9/16] max-w-[min(620px,100%)] shrink-0 select-none overflow-hidden rounded-[20px] bg-black/70"
+          >
             {/* FULL-BLEED MEDIA / TEXT LAYER */}
             {currentStory.kind === "text" && (
               <div

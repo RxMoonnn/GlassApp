@@ -4,7 +4,7 @@ Use a disposable Windows profile for the first test. Keep the main account unlin
 
 ## Installer
 
-Download the setup executable and `SHA256SUMS.txt` from the same reviewed release. In PowerShell, run `Get-FileHash .\GlassApp_0.5.1_x64-setup.exe -Algorithm SHA256` and compare the full result with the published checksum. A matching digest checks file integrity. Preview builds may be unsigned. Confirm the source before running any installer.
+Download the setup executable and `SHA256SUMS.txt` from the same reviewed release. In PowerShell, run `Get-FileHash .\GlassApp_0.5.2_x64-setup.exe -Algorithm SHA256` and compare the full result with the published checksum. A matching digest checks file integrity. Preview builds may be unsigned. Confirm the source before running any installer.
 
 Open GlassApp and link from **WhatsApp → Linked devices → Link a device**. Never share the QR code. Use **Ajustes** for privacy, audio devices and sign-out. If the app reports an unowned legacy history, close GlassApp and preserve the entire data directory separately before starting with an empty workspace. Never attach that directory to a bug report.
 

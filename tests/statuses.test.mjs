@@ -77,6 +77,36 @@ test("a video stays still for a second and starts without sound", async t => {
   assert.deepEqual(played, [true]);
 });
 
+test("a story stays paused while it is pressed", async t => {
+  const calls = [];
+  // There is no real pointer to follow here.
+  window.Element.prototype.setPointerCapture = () => {};
+  window.HTMLMediaElement.prototype.pause = () => { calls.push("pause"); };
+  window.HTMLMediaElement.prototype.play = async () => { calls.push("play"); };
+  const host = await show(t, {
+    openAuthorJid: "Ana@lid",
+    statuses: [story("v", "Ana", 5, { kind: "video", media_data_url: "data:video/mp4;base64,AA==" })],
+  });
+  await act(() => wait(1100));
+  assert.equal(calls.at(-1), "play");
+  const press = target => act(() => target.dispatchEvent(new window.MouseEvent("pointerdown", { bubbles: true, button: 0 })));
+  const release = () => act(() => window.dispatchEvent(new window.MouseEvent("pointerup")));
+  await press(host.querySelector("[data-story] video"));
+  assert.equal(calls.at(-1), "pause");
+  await act(() => wait(300));
+  assert.equal(calls.at(-1), "pause");
+  await release();
+  assert.equal(calls.at(-1), "play");
+  // The buttons and the reply box keep working as before.
+  await press(host.querySelector("[data-story] input"));
+  assert.equal(calls.at(-1), "play");
+  // Releasing does not resume what was paused with its button.
+  await act(() => host.querySelector('[aria-label="Pausar estado"]').click());
+  await press(host.querySelector("[data-story] video"));
+  await release();
+  assert.equal(calls.at(-1), "pause");
+});
+
 test("nothing counts as seen until a status is played", async t => {
   const viewed = [];
   const host = await show(t, { statuses: [story("a", "Ana", 5)], onMarkViewed: async id => { viewed.push(id); } });
