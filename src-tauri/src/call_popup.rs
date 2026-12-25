@@ -53,13 +53,18 @@ pub fn enabled(db: &DataStore) -> bool {
     db.get_meta("call_popup").as_deref() != Some("0")
 }
 
+/// The password screen covers the main window, calls included.
+fn locked(app: &AppHandle) -> bool {
+    app.try_state::<crate::vault::Vault>().is_some_and(|v| v.is_locked())
+}
+
 /// A call starts ringing.
 pub fn show(app: &AppHandle, db: &DataStore, call: &IncomingCallPayload) {
     if !enabled(db) {
         return;
     }
     // The main window already shows the call when it is the one in use.
-    if app.get_webview_window("main").is_some_and(|w| {
+    if !locked(app) && app.get_webview_window("main").is_some_and(|w| {
         w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false)
     }) {
         return;
@@ -92,7 +97,7 @@ pub fn refresh(app: &AppHandle) {
     tauri::async_runtime::spawn_blocking(move || {
         let _one = WINDOW.lock().unwrap_or_else(|e| e.into_inner());
         let Some(call) = current().clone() else { return };
-        let away = app.get_webview_window("main").is_none_or(|w| {
+        let away = locked(&app) || app.get_webview_window("main").is_none_or(|w| {
             !w.is_visible().unwrap_or(true) || w.is_minimized().unwrap_or(false)
         });
         let allowed = app.try_state::<AppState>().is_some_and(|s| enabled(&s.db));

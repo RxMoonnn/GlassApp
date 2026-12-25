@@ -60,6 +60,9 @@ import { ContactProfileModal } from "./components/ContactProfileModal";
 import { GlobalSearchModal } from "./components/GlobalSearchModal";
 import { LoadingScreen } from "./components/LoadingScreen";
 import { NoticeToast } from "./components/NoticeToast";
+import { UpdateNotice } from "./components/UpdateNotice";
+import { isLocked } from "./utils/lock";
+import { foundUpdate, onUpdateFound } from "./utils/updates";
 import { PrismDock } from "./components/PrismDock";
 import { SavedFileToast } from "./components/SavedFileToast";
 import { applyPresence, type ChatPresence, endActivity } from "./utils/presence";
@@ -216,6 +219,8 @@ export function App() {
     }
   }, [reduceMotion]);
   const [activeTab, setActiveTab] = useState<NavTab>("chats");
+  const [updateAvailable, setUpdateAvailable] = useState(() => foundUpdate() !== null);
+  useEffect(() => onUpdateFound(() => setUpdateAvailable(foundUpdate() !== null)), []);
 
   const [session, setSession] = useState<SessionSnapshot>({
     status: "connecting",
@@ -318,7 +323,7 @@ export function App() {
   // arrived while it was hidden were intentionally left unread until the user could see them.
   useEffect(() => {
     const markVisibleChatRead = () => {
-      if (document.hidden || activeTabRef.current !== "chats") return;
+      if (document.hidden || isLocked() || activeTabRef.current !== "chats") return;
       const jid = selectedJidRef.current;
       if (!jid) return;
       const chat = chatsRef.current.find((c) => c.jid === jid);
@@ -492,6 +497,7 @@ export function App() {
               // A Windows notification, unless the person is looking at this chat
               const isViewingThisChat =
                 document.hasFocus() &&
+                !isLocked() &&
                 msg.chat_jid === selectedJidRef.current &&
                 activeTabRef.current === "chats";
 
@@ -517,7 +523,7 @@ export function App() {
                             : msg.kind === "contact"
                               ? "👤 Contacto"
                               : "Nuevo mensaje");
-                const privateMode = localStorage.getItem("glassapp.privacy") === "1";
+                const privateMode = isLocked() || localStorage.getItem("glassapp.privacy") === "1";
                 const title = privateMode ? "GlassApp" : chatName;
                 const body = privateMode ? "Nuevo mensaje" : previewText;
                 const icon = privateMode ? null : targetChat?.avatar_url ?? null;
@@ -531,7 +537,8 @@ export function App() {
               !msg.from_me &&
               msg.chat_jid === selectedJidRef.current &&
               activeTabRef.current === "chats" &&
-              !document.hidden
+              !document.hidden &&
+              !isLocked()
             ) {
               void markChatRead(msg.chat_jid).catch(() => {});
               setChats((prev) =>
@@ -1975,6 +1982,7 @@ export function App() {
       unreadChatsCount={unreadChatsCount}
       unviewedStatusesCount={unviewedStatusesCount}
       unreadChannelsCount={unreadChannelsCount}
+      updateAvailable={updateAvailable}
       onChangeTab={(tab) => {
         setActiveTab(tab);
         if (tab === "chats") setShowChatsSignal((n) => n + 1);
@@ -2027,6 +2035,7 @@ export function App() {
           {prismDock}
           <SavedFileToast />
           <NoticeToast />
+          <UpdateNotice />
           {/* Fixed Floating Liquid Glass Sidebar on the LEFT (hidden in full-width views: Estados, Llamadas, Canales, Comunidades) */}
           {!hideChatsSidebar && (
             <Sidebar

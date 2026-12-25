@@ -14,6 +14,7 @@ interface PrismDockProps {
   unreadChatsCount?: number;
   unviewedStatusesCount: number;
   unreadChannelsCount?: number;
+  updateAvailable?: boolean;
   onChangeTab: (tab: NavTab) => void;
 }
 
@@ -39,6 +40,7 @@ export function PrismDock({
   unreadChatsCount = 0,
   unviewedStatusesCount,
   unreadChannelsCount = 0,
+  updateAvailable = false,
   onChangeTab,
 }: PrismDockProps) {
   const renderItem = (id: NavTab, label: string, Icon: typeof MessageCircle) => {
@@ -46,13 +48,14 @@ export function PrismDock({
     const badge = id === "chats" && unreadChatsCount > 0 ? unreadChatsCount : 0;
     const dot =
       (id === "statuses" && unviewedStatusesCount > 0) ||
-      (id === "channels" && unreadChannelsCount > 0 && !active);
+      (id === "channels" && unreadChannelsCount > 0 && !active) ||
+      (id === "settings" && updateAvailable);
     return (
       <button
         key={id}
         type="button"
         onClick={() => onChangeTab(id)}
-        title={label}
+        title={id === "settings" && updateAvailable ? "Ajustes: hay una versión nueva" : label}
         aria-label={label}
         aria-current={active ? "page" : undefined}
         className="nav-rail-item relative flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl"

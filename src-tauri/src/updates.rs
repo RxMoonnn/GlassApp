@@ -1,6 +1,6 @@
 //! Looks for a newer version among the published releases of the GitHub repository.
 //!
-//! It only runs when the person asks for it. Nothing is downloaded or installed from here.
+//! It runs when the person asks for it and, unless they turn it off, twice a day. Nothing is downloaded or installed from here.
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 

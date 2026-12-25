@@ -1876,8 +1876,11 @@ html[data-ui="flat"] body {
 .btn-quiet,
 .btn-danger,
 .btn-text {
+  display: inline-flex;
   height: 44px;
   flex: none;
+  align-items: center;
+  justify-content: center;
   padding: 0 16px;
   border-radius: 12px;
   font-size: 14px;
@@ -1982,6 +1985,10 @@ html[data-ui="flat"] body {
   background: var(--surface-hover);
   color: var(--text-primary);
 }
+
+/* Locked: nothing behind the password can be seen, clicked or reached with the keyboard. */
+html[data-locked] body { visibility: hidden; }
+html[data-locked] .lock-screen { visibility: visible; }
 
 /* Cover the whole document, including dialogs rendered in React portals. */
 html[data-private] body {

@@ -361,8 +361,78 @@ export interface UpdateCheck {
 }
 
 export async function checkForUpdates(): Promise<UpdateCheck> {
-  if (!isTauriEnv()) return { state: "current", latest: null, url: "https://github.com/RxMoonnn/GlassApp/releases" };
+  if (!isTauriEnv()) {
+    // The browser preview can show the notice by setting this by hand.
+    const example = (window as { glassappDemoUpdate?: UpdateCheck }).glassappDemoUpdate;
+    return example ?? { state: "current", latest: null, url: "https://github.com/RxMoonnn/GlassApp/releases" };
+  }
   return invoke<UpdateCheck>("check_for_updates");
+}
+
+export interface VaultState {
+  phase: "opening" | "encrypting" | "locked" | "ready" | "failed";
+  error: string | null;
+  has_password: boolean;
+  encrypted: boolean;
+}
+
+// The browser preview keeps an example password in memory only.
+let demoVault: VaultState = { phase: "ready", error: null, has_password: false, encrypted: true };
+let demoPassword: string | null = null;
+const demoVaultListeners = new Set<(state: VaultState) => void>();
+function changeDemoVault(change: Partial<VaultState>) {
+  demoVault = { ...demoVault, ...change };
+  demoVaultListeners.forEach((listener) => listener(demoVault));
+}
+
+/** Reports the state now and every change. */
+export async function followVault(listener: (state: VaultState) => void): Promise<() => void> {
+  if (!isTauriEnv()) {
+    demoVaultListeners.add(listener);
+    listener(demoVault);
+    return () => demoVaultListeners.delete(listener);
+  }
+  let changed = false;
+  const stop = await listen<VaultState>("vault:state", (e) => {
+    changed = true;
+    listener(e.payload);
+  });
+  const now = await invoke<VaultState>("vault_state");
+  // A change that arrived meanwhile is newer than this answer.
+  if (!changed) listener(now);
+  return stop;
+}
+
+export async function unlockVault(password: string): Promise<void> {
+  if (!isTauriEnv()) {
+    if (password !== demoPassword) throw new Error("La contraseña no es correcta.");
+    changeDemoVault({ phase: "ready" });
+    return;
+  }
+  await invoke<void>("unlock_vault", { password });
+}
+
+export async function lockVault(): Promise<void> {
+  if (!isTauriEnv()) return changeDemoVault({ phase: "locked" });
+  await invoke<void>("lock_vault");
+}
+
+/** Without `next` the password is removed. */
+export async function setVaultPassword(current: string | null, next: string | null): Promise<void> {
+  if (!isTauriEnv()) {
+    if (demoPassword !== null && current !== demoPassword) throw new Error("La contraseña no es correcta.");
+    demoPassword = next;
+    return changeDemoVault({ has_password: next !== null });
+  }
+  await invoke<void>("set_vault_password", { current, next });
+}
+
+export async function resetVault(): Promise<void> {
+  if (!isTauriEnv()) {
+    demoPassword = null;
+    return changeDemoVault({ phase: "ready", has_password: false });
+  }
+  await invoke<void>("reset_vault");
 }
 
 export async function downloadStatusMedia(statusId: string): Promise<StatusItem> {

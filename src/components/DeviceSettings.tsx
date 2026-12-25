@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import { isTauriEnv } from "../api";
+import { PasswordSettings } from "./PasswordSettings";
 import { SettingRow } from "./SettingRow";
 import { Switch } from "./Switch";
 import {
@@ -121,6 +122,7 @@ export function DeviceSettings({ section }: { section: DeviceSection }) {
           />
         </SettingRow>
       )}
+      {section === "privacy" && <PasswordSettings />}
       {section === "audio" && audio && (
         <>
           {(["input", "output"] as const).map((key) => {
@@ -192,7 +194,7 @@ export function DeviceSettings({ section }: { section: DeviceSection }) {
               />
             </SettingRow>
           )}
-          <SettingRow title="Historial local" detail="Se guarda en este equipo, sin cifrado adicional.">
+          <SettingRow title="Historial local" detail="Se guarda solo en este equipo.">
             <span className="text-sm" style={{ color: "var(--text-secondary)" }}>
               {(desktop.storage / 1048576).toLocaleString("es", { maximumFractionDigits: 1 })} MiB
             </span>

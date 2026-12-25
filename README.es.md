@@ -1,6 +1,6 @@
 # GlassApp
 
-Cliente de escritorio para WhatsApp, minimalista y nativo, con estética **Apple Liquid Glass**.
+Cliente de escritorio para WhatsApp, minimalista, con estética **Apple Liquid Glass**.
 
 Hecho con **Tauri 2 + React 19 + TypeScript + Tailwind CSS v4** en la interfaz y **Rust** en el
 backend, usando [`whatsapp-rust`](https://github.com/oxidezap/whatsapp-rust) para el protocolo y
@@ -44,13 +44,15 @@ SQLite para guardar los datos en tu equipo.
 - Lectura y "escribiendo…" sincronizados en tiempo real.
 - Inicio con Windows y cierre a la bandeja opcionales. Consulta el tamaño del historial en Ajustes.
 - Notificaciones opcionales y un modo de privacidad que oculta la ventana al perder el foco.
+- Historial cifrado en tu equipo, contraseña opcional y bloqueo con `Ctrl+L`.
+- Aviso cuando hay una versión nueva en GitHub.
 - Nombres de contacto con prioridad estricta: agenda > empresa > `@usuario` > teléfono. Nunca se
   muestra el nombre que un desconocido eligió para sí mismo como título de chat.
 - Cinco fondos atmosféricos y dos modos de vidrio, con gradientes estáticos de bajo consumo.
 
 ## Desarrollo
 
-Usa Node 24, Rust estable con MSVC, WebView2 y Visual Studio 2022 con C++ y CMake. En una terminal de herramientas x64 para Visual Studio ejecuta lo siguiente.
+Usa Node 24, Rust estable con MSVC, WebView2 y Visual Studio 2022 con C++ y CMake, y Strawberry Perl. En una terminal de herramientas x64 para Visual Studio ejecuta lo siguiente.
 
 ```powershell
 npm ci
@@ -69,7 +71,7 @@ Para generar el instalador ejecuta `npm run tauri -- build --bundles nsis -- --l
 | `%LOCALAPPDATA%\GlassApp\wa_session.db` | Sesión de WhatsApp (claves del dispositivo vinculado) |
 | `%LOCALAPPDATA%\GlassApp\glassapp_data.db` | Chats, mensajes, estados, llamadas, contactos y stickers |
 
-El historial local no tiene cifrado adicional. Al cerrar sesión puedes conservarlo para la misma cuenta o borrarlo. Vincular otra cuenta reemplaza el historial anterior. Los archivos de Descargas permanecen en el equipo. Consulta [Privacidad](PRIVACY.md).
+Los dos archivos están cifrados, y puedes añadir una contraseña en Ajustes, Privacidad. Al cerrar sesión puedes conservarlo para la misma cuenta o borrarlo. Vincular otra cuenta reemplaza el historial anterior. Los archivos de Descargas permanecen en el equipo. Consulta [Privacidad](PRIVACY.md).
 
 ## Arquitectura
 

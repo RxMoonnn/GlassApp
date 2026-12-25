@@ -2,6 +2,7 @@ use crate::models::{
     CallRecord, ChatMessage, ChatSummary, MessageReaction, SavedSticker, StatusItem,
     fallback_name_from_jid, format_phone_from_jid, hue_from_jid, is_channel_jid, is_fallback_name,
 };
+use crate::vault::{DbKey, apply_key};
 use anyhow::{Context, Result};
 use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 use std::collections::{HashMap, HashSet};
@@ -108,7 +109,12 @@ pub struct DataStore {
 }
 
 impl DataStore {
+    #[cfg(test)]
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
+        Self::open_with_key(path, None)
+    }
+
+    pub fn open_with_key(path: impl AsRef<Path>, key: Option<&DbKey>) -> Result<Self> {
         let path = path.as_ref().to_path_buf();
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)
@@ -116,6 +122,7 @@ impl DataStore {
         }
         let conn = Connection::open(&path)
             .with_context(|| format!("failed to open SQLite database {}", path.display()))?;
+        apply_key(&conn, key)?;
 
         conn.execute_batch(
             r#"
@@ -426,6 +433,7 @@ impl DataStore {
                 OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
             )
             .with_context(|| format!("failed to open SQLite reader {}", path.display()))?;
+            apply_key(&reader, key)?;
             reader.busy_timeout(Duration::from_secs(5))?;
             Some(Mutex::new(reader))
         };

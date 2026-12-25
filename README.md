@@ -17,7 +17,7 @@ An unofficial WhatsApp desktop client for Windows x64. GlassApp pairs a Spanish-
 | Windows | Optional startup at sign-in, close to tray and local database size |
 | Navigation | Groups, communities, channels, statuses and call history |
 | Voice | Native audio, selectable devices and mute controls. Video calls need testing with real devices |
-| Privacy | Optional notification redaction and window hiding on focus loss |
+| Privacy | Encrypted local history, optional password lock, optional notification redaction and window hiding on focus loss |
 | Storage | One local account at a time. Linking a different account replaces the previous local history |
 
 ## Get started

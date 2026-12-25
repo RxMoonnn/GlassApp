@@ -101,6 +101,71 @@
   font-size: 13px;
 }
 
+/* ===== Password screen ===== */
+.lock-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  display: flex;
+  flex-direction: column;
+  background: var(--page);
+  color: var(--text-primary);
+}
+.lock-form { display: flex; width: 320px; flex-direction: column; gap: 10px; margin-top: 22px; }
+.lock-form p { color: var(--text-secondary); font-size: 14px; line-height: 1.45; text-align: center; overflow-wrap: anywhere; }
+.lock-field { position: relative; }
+.lock-field input {
+  width: 100%;
+  height: 46px;
+  border-radius: 12px;
+  background: var(--input-bg);
+  color: var(--text-primary);
+  padding: 0 46px 0 14px;
+  font-size: 15px;
+}
+.lock-field button {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  width: 44px;
+  height: 46px;
+  cursor: pointer;
+  place-items: center;
+  color: var(--text-secondary);
+}
+.btn-primary {
+  height: 44px;
+  cursor: pointer;
+  border-radius: 12px;
+  background: var(--accent-blue);
+  color: var(--on-accent);
+  font-size: 14px;
+  font-weight: 600;
+}
+.btn-primary:disabled { cursor: default; opacity: 0.5; }
+.lock-error { max-width: 320px; margin-top: 10px; color: var(--danger); font-size: 14px; text-align: center; }
+
+/* ===== New version ===== */
+.update-notice {
+  position: fixed;
+  right: 20px;
+  bottom: 96px;
+  z-index: 250;
+  display: flex;
+  width: 340px;
+  gap: 12px;
+  border: 1px solid var(--divider-color);
+  border-radius: 16px;
+  background: var(--page);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22);
+  color: var(--text-primary);
+  padding: 16px;
+}
+.update-notice h2 { font-size: 15px; font-weight: 600; }
+.update-notice p { margin-top: 2px; color: var(--text-secondary); font-size: 13px; }
+.update-notice-actions { display: flex; gap: 4px; margin-top: 12px; }
+
 /* ===== Audio ===== */
 .audio-row { display: flex; align-items: center; gap: 10px; padding: 2px 0; }
 .audio-play {

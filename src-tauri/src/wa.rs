@@ -6,6 +6,7 @@ use maintenance::{remove_session_files, start_backfills};
 use crate::call_audio::CallAudio;
 use crate::call_video::VideoLink;
 use crate::db::DataStore;
+use crate::vault::SessionDb;
 use crate::models::{
     CallRecord, ChatMessage, ChatSummary, CommunityGroup, CommunitySummary, IncomingCallPayload,
     PresencePayload, QrPayload,
@@ -17,7 +18,7 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use log::{debug, error, info, warn};
 use std::collections::{HashMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex as StdMutex, RwLock};
 use std::time::Duration;
@@ -26,6 +27,7 @@ use tokio::sync::{Mutex as AsyncMutex, Semaphore};
 use whatsapp_rust::buffa::Message as ProtoMessage;
 use whatsapp_rust::download::{ClientDownloadError, DownloadLimits, Downloadable, MediaType};
 use whatsapp_rust::prelude::*;
+use whatsapp_rust::store::{SqliteDatabase, SqliteDatabaseConfig};
 use whatsapp_rust::types::call::IncomingCall;
 use whatsapp_rust::types::message_ref::{MessageId, MessageRef};
 use whatsapp_rust::upload::UploadOptions;
@@ -169,7 +171,7 @@ pub struct WhatsAppManager {
     mute_turn: AsyncMutex<()>,
     app: AppHandle,
     db: Arc<DataStore>,
-    session_db_path: PathBuf,
+    session_db: SessionDb,
     snapshot: Arc<RwLock<SessionSnapshot>>,
     lifecycle: AsyncMutex<()>,
     bot_handle: AsyncMutex<Option<BotHandle>>,
@@ -182,11 +184,11 @@ pub struct WhatsAppManager {
 }
 
 impl WhatsAppManager {
-    pub fn new(app: AppHandle, db: Arc<DataStore>, session_db_path: PathBuf) -> Self {
+    pub fn new(app: AppHandle, db: Arc<DataStore>, session_db: SessionDb) -> Self {
         Self {
             app,
             db,
-            session_db_path,
+            session_db,
             snapshot: Arc::new(RwLock::new(SessionSnapshot::default())),
             lifecycle: AsyncMutex::new(()),
             bot_handle: AsyncMutex::new(None),
@@ -410,7 +412,7 @@ impl WhatsAppManager {
                 self.app.request_restart();
                 return Ok(self.snapshot());
             }
-            remove_session_files(&self.session_db_path).await?;
+            remove_session_files(&self.session_db.path).await?;
             self.db.finish_logout(mode.starts_with("erase"))?;
             if mode.ends_with("-unconfirmed") {
                 return Err(anyhow!("Sesión local cerrada. Verifica la desvinculación en Dispositivos vinculados del teléfono y pulsa Reintentar."));
@@ -427,7 +429,7 @@ impl WhatsAppManager {
             }
         }
 
-        if let Some(parent) = self.session_db_path.parent() {
+        if let Some(parent) = self.session_db.path.parent() {
             std::fs::create_dir_all(parent).with_context(|| {
                 format!("failed to create session directory {}", parent.display())
             })?;
@@ -438,13 +440,8 @@ impl WhatsAppManager {
             s.error = None;
         });
 
-        let session_path_str = self
-            .session_db_path
-            .to_str()
-            .ok_or_else(|| anyhow!("session db path is not valid UTF-8"))?;
-
-        let store = match SqliteStore::open(session_path_str).await {
-            Ok(s) => s,
+        let store = match open_session_store(&self.session_db).await {
+            Ok(store) => store,
             Err(e) => {
                 let msg = format!("Failed to open WhatsApp session store: {e}");
                 self.update_snapshot(|s| {
@@ -459,7 +456,7 @@ impl WhatsAppManager {
         let db = Arc::clone(&self.db);
         let snapshot_arc = Arc::clone(&self.snapshot);
         let sync_flag = Arc::clone(&self.metadata_sync_running);
-        let session_db_path = self.session_db_path.clone();
+        let session_db = self.session_db.clone();
         let pending_incoming_calls = Arc::clone(&self.pending_incoming_calls);
         let active_calls = Arc::clone(&self.active_calls);
         let active_call_handles = Arc::clone(&self.active_call_handles);
@@ -530,7 +527,7 @@ impl WhatsAppManager {
                 let db = Arc::clone(&db);
                 let snapshot = Arc::clone(&snapshot_arc);
                 let sync_flag = Arc::clone(&sync_flag);
-                let session_db_path = session_db_path.clone();
+                let session_db = session_db.clone();
                 let pending_incoming_calls = Arc::clone(&pending_incoming_calls);
                 let active_calls = Arc::clone(&active_calls);
                 let active_call_handles = Arc::clone(&active_call_handles);
@@ -543,7 +540,7 @@ impl WhatsAppManager {
                         db,
                         snapshot,
                         sync_flag,
-                        session_db_path,
+                        session_db,
                         pending_incoming_calls,
                         active_calls,
                         active_call_handles,
@@ -2845,12 +2842,23 @@ fn update_snapshot_and_emit(
     updated
 }
 
-fn read_lid_pn_mappings(session_db_path: &Path) -> Result<Vec<(String, String)>> {
-    let conn = rusqlite::Connection::open_with_flags(
-        session_db_path,
-        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-    )
-    .with_context(|| format!("failed to open session DB {}", session_db_path.display()))?;
+pub(crate) async fn open_session_store(session: &SessionDb) -> Result<SqliteStore> {
+    let path = session.path.to_str().ok_or_else(|| anyhow!("session db path is not valid UTF-8"))?;
+    let mut config = SqliteDatabaseConfig::default();
+    if let Some(key) = session.key.clone() {
+        config = config.with_connection_init(move |conn| {
+            use diesel::connection::SimpleConnection;
+            conn.batch_execute(&key.pragma())?;
+            // Fails here, before anything is written, when the key is not the right one.
+            conn.batch_execute("SELECT count(*) FROM sqlite_master;")?;
+            Ok(())
+        });
+    }
+    Ok(SqliteDatabase::open(path, config).await?.store(1))
+}
+
+fn read_lid_pn_mappings(session_db: &SessionDb) -> Result<Vec<(String, String)>> {
+    let conn = session_db.open_read_only()?;
     let mut stmt = conn.prepare("SELECT lid, phone_number FROM lid_pn_mapping")?;
     let rows = stmt.query_map([], |row| {
         Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
@@ -2876,7 +2884,7 @@ async fn handle_wa_event(
     db: Arc<DataStore>,
     snapshot: Arc<RwLock<SessionSnapshot>>,
     sync_flag: Arc<AtomicBool>,
-    session_db_path: PathBuf,
+    session_db: SessionDb,
     pending_incoming_calls: Arc<StdMutex<HashMap<String, IncomingCall>>>,
     active_calls: Arc<StdMutex<HashMap<String, (Jid, Jid)>>>,
     active_call_handles: Arc<AsyncMutex<HashMap<String, CallHandle>>>,
@@ -2943,7 +2951,7 @@ async fn handle_wa_event(
                 s.error = None;
             });
             sync::on_connected(&client, &db, &app);
-            catchup::recover_dropped_messages(&client, &db, session_db_path.clone());
+            catchup::recover_dropped_messages(&client, &db, session_db.clone());
 
             // Persist own LID -> PN mapping immediately so self-chat messages from phone resolve canonically.
             if let (Some(lid), Some(pn)) = (&self_lid, &self_jid) {
@@ -2954,11 +2962,11 @@ async fn handle_wa_event(
 
             // 1. Reconcile LID <-> PN mappings from wa_session.db into lid_pn_map, contacts & chats,
             //    then merge any duplicate @lid chats into their canonical PN chats.
-            let reconcile_session_path = session_db_path.clone();
+            let reconcile_session = session_db.clone();
             let reconcile_db = Arc::clone(&db);
             let reconcile_app = app.clone();
             tokio::task::spawn_blocking(move || {
-                match read_lid_pn_mappings(&reconcile_session_path) {
+                match read_lid_pn_mappings(&reconcile_session) {
                     Ok(mappings) => {
                         info!(
                             "Reconciling {} LID-PN mappings from session DB",

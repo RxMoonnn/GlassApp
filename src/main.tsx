@@ -4,6 +4,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { App } from "./App";
 import { isTauriEnv } from "./api";
 import { CallPopup } from "./components/CallPopup";
+import { Gate } from "./components/Gate";
 import { applySavedLook } from "./utils/look";
 import "@fontsource-variable/hanken-grotesk";
 import "./index.css";
@@ -17,6 +18,6 @@ if (label !== "main") applySavedLook();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    {label === "call" ? <CallPopup /> : <App />}
+    {label === "call" ? <CallPopup /> : <Gate><App /></Gate>}
   </StrictMode>
 );

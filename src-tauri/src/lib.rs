@@ -6,6 +6,7 @@ pub mod db;
 mod downloads;
 mod previews;
 mod updates;
+mod vault;
 mod desktop;
 pub mod models;
 pub mod wa;
@@ -796,19 +797,11 @@ pub fn run() {
                     Err(_) => return Err(std::io::Error::other("GlassApp ya está abierta").into()),
                 }
             }
-            let data_db_path = data_dir.join("glassapp_data.db");
-            let session_db_path = data_dir.join("wa_session.db");
-
-            let db = Arc::new(DataStore::open(&data_db_path)?);
-            let wa = Arc::new(WhatsAppManager::new(
-                app.handle().clone(),
-                Arc::clone(&db),
-                session_db_path,
-            ));
-
+            app.manage(vault::Vault::new(data_dir, instance));
             desktop::install_tray(app.handle())?;
             call_popup::install(app.handle());
-            app.manage(AppState { db, wa, _instance: instance });
+            let handle = app.handle().clone();
+            std::thread::spawn(move || vault::start(&handle));
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -853,6 +846,11 @@ pub fn run() {
                 downloads::open_saved_file,
                 previews::get_link_preview,
                 updates::check_for_updates,
+                vault::vault_state,
+                vault::unlock_vault,
+                vault::lock_vault,
+                vault::set_vault_password,
+                vault::reset_vault,
                 get_message_extras,
                 start_whatsapp,
                 logout_whatsapp,
@@ -912,10 +910,15 @@ pub fn run() {
                 open_or_create_direct_chat,
             ];
             move |invoke: tauri::ipc::Invoke<tauri::Wry>| {
-                if !matches!(invoke.message.command(), "start_whatsapp" | "get_session_state") {
+                let command = invoke.message.command();
+                if !matches!(command, "vault_state" | "unlock_vault" | "lock_vault" | "reset_vault") {
                     let webview = invoke.message.webview();
-                    let state = webview.state::<AppState>();
-                    if state.wa.snapshot().status != "connected" || state.db.is_session_invalidated() {
+                    // Nothing else exists until the databases are open.
+                    let Some(state) = webview.try_state::<AppState>() else {
+                        invoke.resolver.reject("GlassApp está bloqueada");
+                        return true;
+                    };
+                    if !matches!(command, "start_whatsapp" | "get_session_state") && (state.wa.snapshot().status != "connected" || state.db.is_session_invalidated()) {
                         invoke.resolver.reject("Sesión sin verificar");
                         return true;
                     }

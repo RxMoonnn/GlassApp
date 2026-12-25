@@ -123,7 +123,7 @@ static RECOVERY_RUNNING: AtomicBool = AtomicBool::new(false);
 /// Versions before 0.2.0 dropped messages that arrived while the app was still connecting.
 /// WhatsApp does not send them again, but their keys were kept, so the affected chats are
 /// known. Each one is asked for once: every request shows a notice on the phone.
-pub(super) fn recover_dropped_messages(client: &Arc<Client>, db: &Arc<DataStore>, session_db: PathBuf) {
+pub(super) fn recover_dropped_messages(client: &Arc<Client>, db: &Arc<DataStore>, session_db: SessionDb) {
     if db.get_meta(RECOVERY_META).as_deref() == Some("1") || RECOVERY_RUNNING.swap(true, Ordering::SeqCst) {
         return;
     }
@@ -179,11 +179,8 @@ struct Gap {
     anchor_ts: i64,
 }
 
-fn find_gaps(db: &DataStore, session_db: &Path) -> Result<Vec<Gap>> {
-    let conn = rusqlite::Connection::open_with_flags(
-        session_db,
-        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-    )?;
+fn find_gaps(db: &DataStore, session_db: &SessionDb) -> Result<Vec<Gap>> {
+    let conn = session_db.open_read_only()?;
     let since = crate::db::now_secs() - 7 * 86_400;
     let mut stmt = conn.prepare(
         "SELECT DISTINCT chat, msg_id, message_ts FROM msg_secrets WHERE message_ts > ?1",
@@ -376,12 +373,12 @@ mod tests {
     #[test]
     #[ignore]
     fn real_data_dry_run() {
-        let dir = PathBuf::from(std::env::var("GLASSAPP_COPY").unwrap());
+        let dir = std::path::PathBuf::from(std::env::var("GLASSAPP_COPY").unwrap());
         let db = DataStore::open(dir.join("glassapp_data.db")).unwrap();
         println!("self chat: {}", db.mark_self_chat_read().unwrap());
         println!("merged: {}", merge_stored_companions(&db).unwrap());
         println!("merged again: {}", merge_stored_companions(&db).unwrap());
-        for gap in find_gaps(&db, &dir.join("wa_session.db")).unwrap() {
+        for gap in find_gaps(&db, &SessionDb { path: dir.join("wa_session.db"), key: None }).unwrap() {
             println!("gap: missing={} anchor={} ts={}", gap.missing, !gap.anchor_id.is_empty(), gap.anchor_ts);
         }
         let start = std::time::Instant::now();

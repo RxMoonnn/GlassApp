@@ -1,5 +1,14 @@
 # Change log
 
+## 0.5.0 · Versión preliminar para Windows
+
+- Los chats y la sesión se guardan cifrados. La primera vez que se abre esta versión, GlassApp cifra el historial que ya había y puede tardar un poco. Necesita espacio libre en el disco para una copia completa.
+- Contraseña opcional en Ajustes, Privacidad. Se pide al abrir y al bloquear con Ctrl+L o tras un tiempo sin usar la ventana. Si se olvida, hay que borrar los chats de este equipo y vincularlo otra vez.
+- Con GlassApp bloqueada siguen llegando avisos y llamadas, y los avisos no muestran el contenido.
+- GlassApp avisa cuando hay una versión nueva en GitHub. Se puede quitar en Ajustes, Acerca de.
+- El texto del botón Abrir GitHub vuelve a estar centrado.
+- Después de abrir esta versión, las anteriores ya no pueden leer el historial.
+
 ## 0.4.2 · Versión preliminar para Windows
 
 - La versión se ve en Ajustes, al final de la lista y en la sección nueva Acerca de.

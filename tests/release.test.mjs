@@ -32,7 +32,7 @@ test("desktop API commands are registered by the Rust backend", () => {
 });
 
 test("desktop API calls use the argument names the Rust commands expect", () => {
-  const rust = read("src-tauri/src/lib.rs") + read("src-tauri/src/downloads.rs") + read("src-tauri/src/desktop.rs") + read("src-tauri/src/previews.rs") + read("src-tauri/src/call_popup.rs") + read("src-tauri/src/call_video.rs") + read("src-tauri/src/notifications.rs") + read("src-tauri/src/updates.rs");
+  const rust = read("src-tauri/src/lib.rs") + read("src-tauri/src/downloads.rs") + read("src-tauri/src/desktop.rs") + read("src-tauri/src/previews.rs") + read("src-tauri/src/call_popup.rs") + read("src-tauri/src/call_video.rs") + read("src-tauri/src/notifications.rs") + read("src-tauri/src/updates.rs") + read("src-tauri/src/vault.rs");
   const camel = name => name.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
   let checked = 0;
   for (const [, command, body] of read("src/api.ts").matchAll(/invoke(?:<[^>]*>)?\("([a-z_]+)"(?:,\s*\{([^}]*)\})?/g)) {

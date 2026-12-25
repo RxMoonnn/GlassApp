@@ -14,8 +14,9 @@ Record the commit, installer SHA-256, operating system and results for every can
 - [ ] Exercise groups, channels, communities, statuses, starred messages, muted chats, notifications and privacy when switching applications.
 - [ ] Place and receive voice calls. Test early hangup, rejection, missing devices, mute and audio in both directions.
 - [ ] Sign out while retaining history, relink A, then use a different test account B. Confirm no photo, chat, download marker or notification leaks. Test erase, blocked session cleanup and phone-side unlink.
+- [ ] Upgrade a test profile from 0.4.2 and check that every chat remains and the session stays linked. Create, change and remove the password; lock during a call; restart while locked; start over after a forgotten password.
 - [ ] Check release integrity, signing status and known limitations before changing a draft to public.
 
 ## Automation
 
-The Windows workflow tests pull requests and pushes to main. A matching version tag such as `v0.4.2` also creates a draft prerelease with the NSIS installer and SHA-256 file. Publication is manual. If a candidate fails, leave the draft unpublished, fix the issue and repeat with a new candidate.
+The Windows workflow tests pull requests and pushes to main. A matching version tag such as `v0.5.0` also creates a draft prerelease with the NSIS installer and SHA-256 file. Publication is manual. If a candidate fails, leave the draft unpublished, fix the issue and repeat with a new candidate.
