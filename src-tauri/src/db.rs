@@ -1,5 +1,6 @@
 use crate::models::{
-    CallRecord, ChatMessage, ChatSummary, MessageReaction, SavedSticker, StatusItem,
+    CallRecord, ChatMessage, ChatSummary, META_AI_BOT_JID, META_AI_JID, MessageReaction,
+    SavedSticker, StatusItem,
     fallback_name_from_jid, format_phone_from_jid, hue_from_jid, is_channel_jid, is_fallback_name,
 };
 use crate::vault::{DbKey, apply_key};
@@ -12,6 +13,23 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
 /// Strip any device suffix (`:12`) before `@` so JIDs match consistently across contacts and chats.
+/// Status of the last message of a chat when this account sent it, for the ticks in the list.
+const LAST_STATUS_SQL: &str = "(SELECT CASE WHEN m.from_me = 1 AND m.kind NOT IN ('system', 'call') AND m.revoked = 0
+        THEN m.receipt_status END
+    FROM messages m WHERE m.chat_jid = chats.jid ORDER BY m.timestamp DESC, m.rowid DESC LIMIT 1)";
+
+/// The author's chat: under their number when it is known, or else as the status names them.
+const STATUS_CHAT_SQL: &str = "COALESCE(
+        (SELECT pn FROM lid_pn_map WHERE lid = s.author_jid AND pn != ''),
+        (SELECT jid FROM contacts WHERE lid = s.author_jid AND jid LIKE '%@s.whatsapp.net' LIMIT 1),
+        s.author_jid)";
+
+fn chat_row_sql() -> String {
+    format!(
+        "SELECT jid, name, last_message, timestamp, unread, is_group, pinned, muted, archived, avatar_url, favorite, blocked, pinned_message_id, {LAST_STATUS_SQL} FROM chats WHERE jid = ?1"
+    )
+}
+
 fn normalize_jid(jid: &str) -> String {
     let trimmed = jid.trim();
     if let Some((user, domain)) = trimmed.split_once('@') {
@@ -665,6 +683,9 @@ impl DataStore {
     /// and a mapping exists in `lid_pn_map` (or `contacts`). Otherwise returns `jid` normalized.
     pub fn resolve_canonical_jid(&self, jid: &str) -> String {
         let norm = normalize_jid(jid);
+        if norm == META_AI_BOT_JID {
+            return META_AI_JID.to_string();
+        }
         if !norm.ends_with("@lid") {
             return norm;
         }
@@ -1813,7 +1834,7 @@ impl DataStore {
     fn get_chat_conn(conn: &Connection, jid: &str) -> Result<Option<ChatSummary>> {
         let chat = conn
             .query_row(
-                "SELECT jid, name, last_message, timestamp, unread, is_group, pinned, muted, archived, avatar_url, favorite, blocked, pinned_message_id FROM chats WHERE jid = ?1",
+                &chat_row_sql(),
                 params![jid],
                 Self::map_chat_row,
             )
@@ -1908,7 +1929,7 @@ impl DataStore {
         )?;
 
         let updated = conn.query_row(
-            "SELECT jid, name, last_message, timestamp, unread, is_group, pinned, muted, archived, avatar_url, favorite, blocked, pinned_message_id FROM chats WHERE jid = ?1",
+            &chat_row_sql(),
             params![chat.jid],
             Self::map_chat_row,
         )?;
@@ -1976,7 +1997,7 @@ impl DataStore {
         )?;
 
         let updated = conn.query_row(
-            "SELECT jid, name, last_message, timestamp, unread, is_group, pinned, muted, archived, avatar_url, favorite, blocked, pinned_message_id FROM chats WHERE jid = ?1",
+            &chat_row_sql(),
             params![chat.jid],
             Self::map_chat_row,
         )?;
@@ -1986,17 +2007,18 @@ impl DataStore {
 
     pub fn list_chats(&self) -> Result<Vec<ChatSummary>> {
         let conn = self.read_conn();
-        let mut stmt = conn.prepare(
+        let mut stmt = conn.prepare(&format!(
             r#"
             SELECT jid,
                    -- 0@s.whatsapp.net is WhatsApp's own service account (security notices).
                    CASE WHEN jid = '0@s.whatsapp.net' THEN 'WhatsApp' ELSE name END,
-                   last_message, timestamp, unread, is_group, pinned, muted, archived, avatar_url, favorite, blocked, pinned_message_id
+                   last_message, timestamp, unread, is_group, pinned, muted, archived, avatar_url, favorite, blocked, pinned_message_id,
+                   {LAST_STATUS_SQL}
             FROM chats
             WHERE jid != 'status@broadcast'
             ORDER BY pinned DESC, timestamp DESC
-            "#,
-        )?;
+            "#
+        ))?;
         let rows = stmt.query_map([], Self::map_chat_row)?;
 
         let mut chats = Vec::new();
@@ -3638,7 +3660,7 @@ impl DataStore {
         omit_video: bool,
     ) -> rusqlite::Result<Option<StatusItem>> {
         conn.query_row(
-            r#"
+            &format!(r#"
             SELECT s.id, s.author_jid, s.author_name,
                    COALESCE(s.author_avatar_url, c.avatar_url),
                    s.timestamp, s.kind, s.text,
@@ -3647,11 +3669,12 @@ impl DataStore {
                    s.background_hex, s.viewed,
                    (s.raw_proto IS NOT NULL
                     OR (s.kind = 'video' AND substr(COALESCE(s.media_data_url, ''), 1, 11) = 'data:video/')) AS has_hd_media,
-                   CASE WHEN s.muted = 1 OR COALESCE(c.muted, 0) = 1 THEN 1 ELSE 0 END AS muted
+                   CASE WHEN s.muted = 1 OR COALESCE(c.muted, 0) = 1 THEN 1 ELSE 0 END AS muted,
+                   {STATUS_CHAT_SQL}
             FROM statuses s
             LEFT JOIN chats c ON c.jid = s.author_jid
             WHERE s.id = ?1
-            "#,
+            "#),
             params![id, omit_video],
             Self::map_status_row,
         )
@@ -3694,7 +3717,7 @@ impl DataStore {
     pub fn list_statuses(&self) -> Result<Vec<StatusItem>> {
         let conn = self.read_conn();
         let mut stmt = conn.prepare(
-            r#"
+            &format!(r#"
             SELECT s.id, s.author_jid, s.author_name,
                    COALESCE(s.author_avatar_url, c.avatar_url),
                    s.timestamp, s.kind, s.text,
@@ -3705,13 +3728,14 @@ impl DataStore {
                    (s.raw_proto IS NOT NULL
                     OR substr(COALESCE(s.media_data_url, ''), 1, 11) = 'data:video/'
                           OR (s.kind = 'image' AND length(COALESCE(s.media_data_url, '')) >= ?2)) AS has_hd_media,
-                   CASE WHEN s.muted = 1 OR COALESCE(c.muted, 0) = 1 THEN 1 ELSE 0 END AS muted
+                   CASE WHEN s.muted = 1 OR COALESCE(c.muted, 0) = 1 THEN 1 ELSE 0 END AS muted,
+                   {STATUS_CHAT_SQL}
             FROM statuses s
             LEFT JOIN chats c ON c.jid = s.author_jid
             WHERE s.timestamp > ?1
             ORDER BY s.timestamp DESC
             LIMIT 200
-            "#,
+            "#),
         )?;
         let rows = stmt.query_map(params![now_secs() - STATUS_TTL_SECS, STATUS_THUMB_LEN], Self::map_status_row)?;
         let mut out = Vec::new();
@@ -3895,16 +3919,17 @@ impl DataStore {
         )?;
         let updated = conn
             .query_row(
-                r#"
+                &format!(r#"
                 SELECT s.id, s.author_jid, s.author_name,
                        COALESCE(s.author_avatar_url, c.avatar_url),
                        s.timestamp, s.kind, s.text, s.media_data_url, s.background_hex, s.viewed,
                        (s.raw_proto IS NOT NULL) AS has_hd_media,
-                       CASE WHEN s.muted = 1 OR COALESCE(c.muted, 0) = 1 THEN 1 ELSE 0 END AS muted
+                       CASE WHEN s.muted = 1 OR COALESCE(c.muted, 0) = 1 THEN 1 ELSE 0 END AS muted,
+                   {STATUS_CHAT_SQL}
                 FROM statuses s
                 LEFT JOIN chats c ON c.jid = s.author_jid
                 WHERE s.id = ?1
-                "#,
+                "#),
                 params![status_id],
                 Self::map_status_row,
             )
@@ -3924,6 +3949,34 @@ impl DataStore {
             "UPDATE statuses SET viewed = 1 WHERE id = ?1 AND viewed = 0",
             params![status_id],
         )? > 0)
+    }
+
+    /// Marks the statuses among these messages as seen, and returns which ones are statuses.
+    pub fn mark_known_statuses_viewed(&self, ids: &[String]) -> Result<Vec<String>> {
+        let mut seen = Vec::new();
+        for id in ids {
+            let known: bool = self.read_conn().query_row(
+                "SELECT EXISTS(SELECT 1 FROM statuses WHERE id = ?1)",
+                params![id],
+                |row| row.get(0),
+            )?;
+            if known {
+                self.mark_status_viewed(id)?;
+                seen.push(id.clone());
+            }
+        }
+        Ok(seen)
+    }
+
+    pub fn status_author(&self, status_id: &str) -> Result<Option<String>> {
+        let conn = self.read_conn();
+        Ok(conn
+            .query_row("SELECT author_jid FROM statuses WHERE id = ?1", params![status_id], |row| row.get(0))
+            .optional()?)
+    }
+
+    pub fn get_chat(&self, jid: &str) -> Result<Option<ChatSummary>> {
+        Self::get_chat_conn(&self.read_conn(), jid)
     }
 
     /// Record a synced change. `false` means a newer one was already applied.
@@ -4338,6 +4391,7 @@ impl DataStore {
             favorite: row.get::<_, i64>(10)? != 0,
             blocked: row.get::<_, i64>(11)? != 0,
             pinned_message_id: row.get(12)?,
+            last_status: row.get(13)?,
         })
     }
 
@@ -4396,6 +4450,7 @@ impl DataStore {
             viewed: row.get::<_, i64>(9)? != 0,
             has_hd_media: row.get::<_, i64>(10)? != 0,
             muted: row.get::<_, i64>(11)? != 0,
+            chat_jid: row.get(12)?,
         })
     }
 }
@@ -4495,6 +4550,7 @@ mod account_tests {
     fn a_deleted_status_goes_and_does_not_come_back() {
         let db = fixture();
         let status = |id: &str, author: &str| StatusItem {
+            chat_jid: None,
             id: id.into(), author_jid: author.into(), author_name: "Test".into(),
             author_avatar_url: None, timestamp: now_secs(), kind: "text".into(),
             text: Some("Hola".into()), media_data_url: None, background_hex: None,
@@ -4636,6 +4692,7 @@ mod account_tests {
     fn status_list_omits_stored_videos_but_can_load_them() {
         let db = fixture();
         let item = |id: &str, kind: &str, media: &str| StatusItem {
+            chat_jid: None,
             id: id.into(), author_jid: CHAT.into(), author_name: "Test".into(),
             author_avatar_url: None, timestamp: now_secs(), kind: kind.into(), text: None,
             media_data_url: Some(media.into()), background_hex: None, viewed: false,
@@ -4663,6 +4720,7 @@ mod account_tests {
 
     fn status(id: &str, timestamp: i64) -> StatusItem {
         StatusItem {
+            chat_jid: None,
             id: id.into(), author_jid: CHAT.into(), author_name: "Test".into(),
             author_avatar_url: None, timestamp, kind: "text".into(), text: Some("Hola".into()),
             media_data_url: None, background_hex: None, viewed: false,
@@ -4795,5 +4853,39 @@ mod account_tests {
         let find = |id: &str| list.iter().find(|s| s.id == id).unwrap();
         assert!(find("fav:a").has_audio && find("fav:a").audio_data_url.is_some());
         assert!(!find("fav:b").has_audio);
+    }
+
+    #[test]
+    fn the_list_knows_how_far_my_last_message_got() {
+        let db = fixture();
+        let last = || db.get_chat(CHAT).unwrap().unwrap().last_status;
+        assert_eq!(last(), None);
+        db.upsert_message(&message("mine", "Hola")).unwrap();
+        assert_eq!(last().as_deref(), Some("sent"));
+        db.update_messages_receipt_status(CHAT, &["mine".to_string()], "read").unwrap();
+        assert_eq!(last().as_deref(), Some("read"));
+        assert_eq!(db.list_chats().unwrap()[0].last_status.as_deref(), Some("read"));
+        let mut answer = message("theirs", "Hola");
+        answer.from_me = false;
+        answer.timestamp = 1001;
+        db.upsert_message(&answer).unwrap();
+        assert_eq!(last(), None);
+    }
+
+    #[test]
+    fn a_status_finds_the_chat_of_its_author() {
+        let db = fixture();
+        let now = now_secs();
+        let mut item = status("s", now);
+        item.author_jid = "99@lid".into();
+        assert_eq!(db.upsert_status(&item, None).unwrap().unwrap().chat_jid.as_deref(), Some("99@lid"));
+        db.conn.lock().unwrap()
+            .execute("INSERT INTO lid_pn_map (lid, pn) VALUES ('99@lid', '456@s.whatsapp.net')", []).unwrap();
+        assert_eq!(db.list_statuses().unwrap()[0].chat_jid.as_deref(), Some("456@s.whatsapp.net"));
+        assert_eq!(db.status_author("s").unwrap().as_deref(), Some("99@lid"));
+        // Seen on the phone, in a notice that also names an ordinary message.
+        let seen = db.mark_known_statuses_viewed(&["other".into(), "s".into()]).unwrap();
+        assert_eq!(seen, ["s"]);
+        assert!(db.list_statuses().unwrap()[0].viewed);
     }
 }

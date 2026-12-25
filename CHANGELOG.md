@@ -1,5 +1,14 @@
 # Change log
 
+## 0.5.1 · Versión preliminar para Windows
+
+- Los estados de una persona siguen en el primero que falta por ver, esperan un segundo antes de empezar y arrancan sin sonido.
+- Los estados que se ven en GlassApp quedan vistos también en el teléfono, y su autor puede saberlo, igual que en WhatsApp Web. No se avisa si las confirmaciones de lectura están desactivadas.
+- Al abrir Estados no se reproduce nada hasta elegir a alguien o pulsar reproducir, para no marcar como visto un estado sin querer.
+- Un círculo verde rodea la foto de los chats con estados nuevos, y gris si ya se vieron. Un clic en la foto los abre.
+- La lista de chats muestra las palomitas del último mensaje enviado.
+- Los mensajes a Meta AI llevan los datos que el asistente necesita para contestar, y su respuesta se completa en un solo mensaje. Su chat ya no ofrece llamadas.
+
 ## 0.5.0 · Versión preliminar para Windows
 
 - Los chats y la sesión se guardan cifrados. La primera vez que se abre esta versión, GlassApp cifra el historial que ya había y puede tardar un poco. Necesita espacio libre en el disco para una copia completa.

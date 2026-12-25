@@ -11,7 +11,7 @@ use crate::models::{
     CallRecord, ChatMessage, ChatSummary, CommunityGroup, CommunitySummary, IncomingCallPayload,
     PresencePayload, QrPayload,
     ReceiptPayload, SavedSticker, SessionSnapshot, StatusItem, fallback_name_from_jid,
-    hue_from_jid, is_channel_jid, is_fallback_name,
+    hue_from_jid, is_bot_jid, is_channel_jid, is_fallback_name,
 };
 use anyhow::{Context, Result, anyhow};
 use base64::Engine;
@@ -88,6 +88,48 @@ fn note_missed_call(db: &Arc<DataStore>, app: &AppHandle, call_id: &str) {
             Err(e) => warn!("Could not move the chat of a missed call: {e}"),
         }
     });
+}
+
+/// Meta AI only answers messages that name the assistant they are for and carry a secret of their
+/// own, which its answer is encrypted with. Any other message stays as it is.
+fn for_recipient(jid: &Jid, mut msg: wa::Message) -> wa::Message {
+    if !is_bot_jid(&jid.to_string()) {
+        return msg;
+    }
+    let mut context = msg.message_context_info.as_option().cloned().unwrap_or_default();
+    if context.message_secret.is_none() {
+        context.message_secret = Some(wacore::reporting_token::generate_message_secret().to_vec());
+    }
+    if context.bot_metadata.as_option().is_none() {
+        let mut bot = wa::BotMetadata::default();
+        bot.persona_id = Some("867051314767696$760019659443059".to_string());
+        context.bot_metadata = bot.into();
+    }
+    msg.message_context_info = context.into();
+    msg
+}
+
+/// Meta AI writes its answer in parts, and each one replaces the previous. Returns the id of the
+/// answer this part belongs to and the text it brings, or `None` for a message of its own.
+fn bot_answer_part(message: &wa::Message, edit_target: Option<&str>) -> Option<(String, wa::Message)> {
+    let base = unwrap_message_deep(message);
+    if let Some(edit) = base.protocol_message.as_option() {
+        if edit.r#type != Some(wa::message::protocol_message::Type::MESSAGE_EDIT) {
+            return None;
+        }
+        let named = edit.key.as_option().and_then(|k| k.id.as_deref());
+        let id = named.or(edit_target).map(str::trim).filter(|s| !s.is_empty())?;
+        return Some((id.to_string(), edit.edited_message.as_option()?.clone()));
+    }
+    let id = edit_target.map(str::trim).filter(|s| !s.is_empty())?;
+    Some((id.to_string(), message.clone()))
+}
+
+fn is_own_account(client: &Client, jid: &Jid) -> bool {
+    [client.pn(), client.lid()]
+        .into_iter()
+        .flatten()
+        .any(|own| own.user == jid.user && own.server == jid.server)
 }
 
 /// The status this message asks to delete.
@@ -635,7 +677,7 @@ impl WhatsAppManager {
             };
 
         let send_res = client
-            .send_message(jid, proto_msg)
+            .send_message(jid.clone(), for_recipient(&jid, proto_msg))
             .await
             .map_err(|e| anyhow!("Failed to send WhatsApp message: {e}"))?;
 
@@ -707,6 +749,7 @@ impl WhatsAppManager {
                 favorite: false,
                 blocked: false,
                 pinned_message_id: None,
+                last_status: None,
             },
             true,
         )?;
@@ -767,7 +810,7 @@ impl WhatsAppManager {
         proto_msg.reaction_message = reaction.into();
 
         client
-            .send_message(jid, proto_msg)
+            .send_message(jid.clone(), for_recipient(&jid, proto_msg))
             .await
             .map_err(|e| anyhow!("Failed to send WhatsApp reaction: {e}"))?;
 
@@ -970,7 +1013,7 @@ impl WhatsAppManager {
         let raw_proto = ProtoMessage::encode_to_vec(&proto_msg);
 
         let send_res = client
-            .send_message(jid, proto_msg)
+            .send_message(jid.clone(), for_recipient(&jid, proto_msg))
             .await
             .map_err(|e| format!("Failed to send WhatsApp voice note: {e}"))?;
 
@@ -1050,6 +1093,7 @@ impl WhatsAppManager {
                     favorite: false,
                     blocked: false,
                     pinned_message_id: None,
+                    last_status: None,
                 },
                 true,
             )
@@ -1187,7 +1231,7 @@ impl WhatsAppManager {
         let raw_proto = ProtoMessage::encode_to_vec(&proto_msg);
 
         let send_res = client
-            .send_message(jid, proto_msg)
+            .send_message(jid.clone(), for_recipient(&jid, proto_msg))
             .await
             .map_err(|e| anyhow!("Failed to send WhatsApp media message: {e}"))?;
 
@@ -1281,6 +1325,7 @@ impl WhatsAppManager {
                 favorite: false,
                 blocked: false,
                 pinned_message_id: None,
+                last_status: None,
             },
             true,
         );
@@ -1867,7 +1912,7 @@ impl WhatsAppManager {
         let raw_proto = ProtoMessage::encode_to_vec(&proto_msg);
 
         let send_res = client
-            .send_message(jid, proto_msg)
+            .send_message(jid.clone(), for_recipient(&jid, proto_msg))
             .await
             .map_err(|e| format!("Failed to send WhatsApp sticker: {e}"))?;
 
@@ -1948,6 +1993,7 @@ impl WhatsAppManager {
                     favorite: false,
                     blocked: false,
                     pinned_message_id: None,
+                    last_status: None,
                 },
                 true,
             )
@@ -2294,6 +2340,9 @@ impl WhatsAppManager {
     }
 
     pub async fn start_outgoing_call(&self, peer_jid: String, is_video: bool) -> Result<String> {
+        if is_bot_jid(&peer_jid) {
+            return Err(anyhow!("Meta AI no recibe llamadas"));
+        }
         let client = {
             let guard = self.client.lock().await;
             guard
@@ -2407,6 +2456,38 @@ impl WhatsAppManager {
         let _ = self.app.emit("wa:call_ended", &call_id);
         let _ = self.app.emit("wa:calls_updated", ());
         Ok(())
+    }
+
+    /// Tells WhatsApp that a status was seen here, so it is also seen on the phone. The author
+    /// can see it too, exactly as when it is opened on the phone or in WhatsApp Web.
+    pub async fn sync_status_viewed(&self, status_id: String) {
+        let Some(client) = self.client.lock().await.as_ref().cloned() else { return };
+        let Ok(Some(author)) = self.db.status_author(&status_id) else { return };
+        let (Ok(status), Ok(author)) = ("status@broadcast".parse::<Jid>(), author.parse::<Jid>()) else {
+            return;
+        };
+        if is_own_account(&client, &author) {
+            return;
+        }
+        // With read receipts turned off, nobody may learn from here that a status was seen.
+        use wacore::iq::privacy::{PrivacyCategory, PrivacyValue};
+        match client.fetch_privacy_settings().await {
+            Ok(settings) => {
+                if matches!(settings.get_value(&PrivacyCategory::ReadReceipts), Some(PrivacyValue::None)) {
+                    return;
+                }
+            }
+            Err(e) => {
+                warn!("Could not check read receipts, so a status is seen only here: {e}");
+                return;
+            }
+        }
+        if let Err(e) = client
+            .mark_as_read(&status, Some(&author.to_non_ad()), &[status_id.as_str()])
+            .await
+        {
+            warn!("Could not mark a status as seen on the phone: {e}");
+        }
     }
 
     pub async fn sync_mark_chat_read(&self, chat_jid: String) {
@@ -2722,7 +2803,7 @@ impl WhatsAppManager {
                 .map_err(|e| anyhow!("Invalid recipient JID '{canonical_target}': {e}"))?;
 
             let send_res = client
-                .send_message(jid, proto_msg.clone())
+                .send_message(jid.clone(), for_recipient(&jid, proto_msg.clone()))
                 .await
                 .map_err(|e| anyhow!("Failed to forward message to {canonical_target}: {e}"))?;
 
@@ -2815,6 +2896,7 @@ impl WhatsAppManager {
                     favorite: false,
                     blocked: false,
                     pinned_message_id: None,
+                    last_status: None,
                 },
                 true,
             )?;
@@ -3791,20 +3873,33 @@ async fn handle_wa_event(
             let raw_chat_jid = receipt.source.chat.to_string();
             let canonical = db.resolve_canonical_jid(&raw_chat_jid);
 
-            // Statuses viewed on the phone: the phone tells its other devices with a self read
-            // receipt addressed to status@broadcast.
+            // Statuses viewed on the phone. The notice usually names status@broadcast, but it can
+            // also come from the account itself, so the message ids decide.
             let is_status_receipt = raw_chat_jid.starts_with("status@");
-            if is_status_receipt {
-                if is_self_read {
-                    let ids: Vec<String> =
-                        receipt.message_ids.iter().map(ToString::to_string).collect();
+            let from_this_account = receipt.source.is_from_me
+                || is_own_account(&client, &receipt.source.sender)
+                || is_own_account(&client, &receipt.source.chat);
+            if status == Some("read") && from_this_account {
+                let mut ids: Vec<String> = receipt.message_ids.iter().map(ToString::to_string).collect();
+                if is_status_receipt {
+                    // Also the ones that have not arrived yet.
                     for id in &ids {
                         if let Err(e) = db.mark_status_viewed(id) {
                             error!("Could not store a status seen on the phone: {e}");
                         }
                     }
-                    let _ = app.emit("wa:status_viewed", &ids);
+                } else {
+                    ids = db.mark_known_statuses_viewed(&ids).unwrap_or_else(|e| {
+                        error!("Could not store a status seen on the phone: {e}");
+                        Vec::new()
+                    });
                 }
+                if !ids.is_empty() {
+                    let _ = app.emit("wa:status_viewed", &ids);
+                    return;
+                }
+            }
+            if is_status_receipt {
                 return;
             }
 
@@ -3850,6 +3945,9 @@ async fn handle_wa_event(
                             for (chat, up_to) in reach {
                                 let one_to_one =
                                     !chat.ends_with("@g.us") && !chat.ends_with("@newsletter");
+                                if let Ok(Some(summary)) = db.get_chat(&chat) {
+                                    let _ = app.emit("wa:chat_updated", &summary);
+                                }
                                 let _ = app.emit(
                                     "wa:receipt",
                                     ReceiptPayload {
@@ -4265,6 +4363,7 @@ fn spawn_metadata_and_avatar_sync(
                         favorite: false,
                         blocked: false,
                         pinned_message_id: None,
+                        last_status: None,
                     };
                     let _ = db.upsert_chat_history(&summary, false);
                     let mut updated = db.set_chat_name(&jid, &name).ok().flatten();
@@ -4563,12 +4662,28 @@ async fn process_inbound_message(
         fallback_name_from_jid(&sender_jid)
     };
     let timestamp = info.timestamp.timestamp();
-    let msg_id = info.id.to_string();
+    let mut msg_id = info.id.to_string();
+
+    let mut message = Arc::clone(&inbound.message);
+    let mut unfinished = false;
+    if is_bot_jid(&sender_jid) {
+        use whatsapp_rust::types::message::BotEditType;
+        let part = info.bot_info.as_deref();
+        let edit = part.and_then(|b| b.edit_type.as_ref());
+        unfinished = matches!(edit, Some(BotEditType::First | BotEditType::Inner));
+        let target = part
+            .filter(|_| matches!(edit, Some(BotEditType::Inner | BotEditType::Last)))
+            .and_then(|b| b.edit_target_id.as_deref());
+        if let Some((id, content)) = bot_answer_part(&message, target) {
+            msg_id = id;
+            message = Arc::new(content);
+        }
+    }
 
     // A better copy of a message that is already in the chat, not a message of its own.
-    if let Some((parent, kind)) = catchup::companion_of(&inbound.message) {
+    if let Some((parent, kind)) = catchup::companion_of(&message) {
         if !info.is_status_stanza && chat_jid != "status@broadcast" {
-            catchup::store_companion(db, &parent, &msg_id, kind, &inbound.message);
+            catchup::store_companion(db, &parent, &msg_id, kind, &message);
             if kind == catchup::Companion::Hd {
                 catchup::show_hd_photo(client, db, app, chat_jid, parent);
             }
@@ -4578,7 +4693,7 @@ async fn process_inbound_message(
 
     // Check if this is a WhatsApp Status story broadcast
     if info.is_status_stanza || chat_jid == "status@broadcast" {
-        if let Some(id) = deleted_status(&inbound.message) {
+        if let Some(id) = deleted_status(&message) {
             match db.delete_status(&id, &sender_jid) {
                 Ok(true) => {
                     let _ = app.emit("wa:status_deleted", &id);
@@ -4588,14 +4703,14 @@ async fn process_inbound_message(
             }
             return;
         }
-        let raw = ProtoMessage::encode_to_vec(&*inbound.message);
+        let raw = ProtoMessage::encode_to_vec(&*message);
         let raw_opt = (!raw.is_empty()).then_some(raw.as_slice());
         if let Some(mut status_item) = extract_status_item(
             &msg_id,
             &sender_jid,
             &sender_name,
             timestamp,
-            &inbound.message,
+            &message,
             // Shown right away with its preview; the file follows in the background.
             None,
             false,
@@ -4619,7 +4734,7 @@ async fn process_inbound_message(
     }
 
     if handle_special_control_message(
-        &inbound.message,
+        &message,
         &chat_jid,
         &sender_jid,
         &sender_name,
@@ -4632,12 +4747,13 @@ async fn process_inbound_message(
         return;
     }
 
-    if is_ignorable_container(&inbound.message) {
+    if is_ignorable_container(&message) {
         return;
     }
 
-    let classified = classify_message(&inbound.message, Some(client)).await;
-    if classified.skip {
+    let classified = classify_message(&message, Some(client)).await;
+    // The first parts of an answer can say only that it is on its way.
+    if classified.skip || (unfinished && classified.kind == "unsupported") {
         return;
     }
 
@@ -4675,13 +4791,22 @@ async fn process_inbound_message(
     // Messages can be delivered more than once (offline queue, retries, LID/PN copies):
     // only a message we have never stored counts towards the unread badge.
     let already_known = db.message_exists(&chat_jid, &chat_msg.id);
+    if already_known && unfinished {
+        // Parts can be handled out of order: a shorter one must not undo a longer one.
+        let length = |text: &Option<String>| text.as_deref().map_or(0, str::len);
+        if let Ok(Some(stored)) = db.get_message_by_chat_and_id(&chat_jid, &chat_msg.id) {
+            if length(&stored.text) > length(&chat_msg.text) {
+                return;
+            }
+        }
+    }
     if let Err(e) = db.upsert_message(&chat_msg) {
         error!("Failed to store message {}: {e}", chat_msg.id);
         return;
     }
 
     if is_media_kind(&chat_msg.kind) || chat_msg.kind == "unsupported" {
-        let raw = ProtoMessage::encode_to_vec(&*inbound.message);
+        let raw = ProtoMessage::encode_to_vec(&*message);
         if !raw.is_empty() {
             if let Err(e) = db.save_message_raw(&chat_jid, &chat_msg.id, &raw) {
                 debug!("Failed to store raw_proto for message {}: {e}", chat_msg.id);
@@ -4723,6 +4848,7 @@ async fn process_inbound_message(
         favorite: false,
         blocked: false,
         pinned_message_id: None,
+        last_status: None,
     };
 
     match db.upsert_chat(&summary_in, info.source.is_from_me) {
@@ -6018,7 +6144,13 @@ fn extract_ai_rich_response_text(rich: &wa::AIRichResponseMessage) -> Option<Str
                 parts.push(format!("```{lang}\n{buf}\n```"));
             }
         }
+        if let Some(grid) = sub.grid_image_metadata.as_option() {
+            for image in &grid.image_urls {
+                push_non_empty(&mut parts, rich_image_url(image));
+            }
+        }
         if let Some(img) = sub.image_metadata.as_option() {
+            push_non_empty(&mut parts, img.image_url.as_option().and_then(rich_image_url));
             if let Some(caption) = img
                 .image_text
                 .as_deref()
@@ -6101,6 +6233,13 @@ fn extract_ai_rich_response_text(rich: &wa::AIRichResponseMessage) -> Option<Str
     } else {
         Some(parts.join("\n\n"))
     }
+}
+
+/// Where a picture in an answer can be opened: the page it comes from, or the picture.
+fn rich_image_url(image: &wa::AIRichResponseImageURL) -> Option<&str> {
+    [&image.source_url, &image.image_high_res_url, &image.image_preview_url]
+        .into_iter()
+        .find_map(|url| url.as_deref().filter(|u| u.starts_with("https://")))
 }
 
 fn push_non_empty(parts: &mut Vec<String>, s: Option<&str>) {
@@ -7202,6 +7341,7 @@ async fn extract_status_item(
             .background_argb
             .map(|argb| format!("#{:06X}", argb & 0x00FF_FFFF));
         return Some(StatusItem {
+            chat_jid: None,
             id: id.to_string(),
             author_jid: author_jid.to_string(),
             author_name: author_name.to_string(),
@@ -7219,6 +7359,7 @@ async fn extract_status_item(
 
     if let Some(text) = base.conversation.clone().filter(|s| !s.is_empty()) {
         return Some(StatusItem {
+            chat_jid: None,
             id: id.to_string(),
             author_jid: author_jid.to_string(),
             author_name: author_name.to_string(),
@@ -7245,6 +7386,7 @@ async fn extract_status_item(
                 .map(|b| encode_data_url("image/jpeg", b))
         });
         return Some(StatusItem {
+            chat_jid: None,
             id: id.to_string(),
             author_jid: author_jid.to_string(),
             author_name: author_name.to_string(),
@@ -7271,6 +7413,7 @@ async fn extract_status_item(
                 .map(|b| encode_data_url("image/jpeg", b))
         });
         return Some(StatusItem {
+            chat_jid: None,
             id: id.to_string(),
             author_jid: author_jid.to_string(),
             author_name: author_name.to_string(),
@@ -7975,6 +8118,7 @@ fn import_history_sync(
             favorite: false,
             blocked: false,
             pinned_message_id: None,
+            last_status: None,
         };
 
         if let Ok(updated) = db.upsert_chat_history(&summary, !is_on_demand && conv.unread_count.is_some()) {
@@ -8088,6 +8232,7 @@ fn import_history_status_msg(
     let base = proto_msg.get_base_message();
     let item = if let Some(ext) = base.extended_text_message.as_option() {
         ext.text.clone().filter(|s| !s.is_empty()).map(|text| StatusItem {
+            chat_jid: None,
             id: id.to_string(),
             author_jid: author_jid.clone(),
             author_name: author_name.clone(),
@@ -8105,6 +8250,7 @@ fn import_history_status_msg(
         })
     } else if let Some(text) = base.conversation.clone().filter(|s| !s.is_empty()) {
         Some(StatusItem {
+            chat_jid: None,
             id: id.to_string(),
             author_jid: author_jid.clone(),
             author_name: author_name.clone(),
@@ -8125,6 +8271,7 @@ fn import_history_status_msg(
             .filter(|b| !b.is_empty())
             .map(|b| encode_data_url("image/jpeg", b));
         Some(StatusItem {
+            chat_jid: None,
             id: id.to_string(),
             author_jid: author_jid.clone(),
             author_name: author_name.clone(),
@@ -8145,6 +8292,7 @@ fn import_history_status_msg(
             .filter(|b| !b.is_empty())
             .map(|b| encode_data_url("image/jpeg", b));
         Some(StatusItem {
+            chat_jid: None,
             id: id.to_string(),
             author_jid: author_jid.clone(),
             author_name: author_name.clone(),
@@ -8182,5 +8330,44 @@ mod call_notice_tests {
             assert_eq!(peer_mute(&node.as_node_ref(), "CALL"), Some(muted));
             assert_eq!(peer_mute(&node.as_node_ref(), "OTHER"), None);
         }
+    }
+}
+
+#[cfg(test)]
+mod assistant_tests {
+    use super::*;
+
+    fn text(body: &str) -> wa::Message {
+        let mut msg = wa::Message::default();
+        msg.conversation = Some(body.to_string());
+        msg
+    }
+
+    #[test]
+    fn only_messages_to_the_assistant_name_it() {
+        let bot: Jid = crate::models::META_AI_JID.parse().unwrap();
+        let sent = for_recipient(&bot, text("Hola"));
+        let context = sent.message_context_info.as_option().unwrap();
+        assert_eq!(context.message_secret.as_ref().map(|s| s.len()), Some(32));
+        assert!(context.bot_metadata.as_option().unwrap().persona_id.is_some());
+        let person: Jid = "456@s.whatsapp.net".parse().unwrap();
+        assert!(for_recipient(&person, text("Hola")).message_context_info.as_option().is_none());
+    }
+
+    #[test]
+    fn parts_of_an_answer_share_its_id() {
+        assert!(bot_answer_part(&text("Hola"), None).is_none());
+        let (id, part) = bot_answer_part(&text("Hola, soy"), Some("FIRST")).unwrap();
+        assert_eq!((id.as_str(), part.conversation.as_deref()), ("FIRST", Some("Hola, soy")));
+        let mut key = wa::MessageKey::default();
+        key.id = Some("FIRST".into());
+        let mut notice = wa::message::ProtocolMessage::default();
+        notice.key = key.into();
+        notice.r#type = Some(wa::message::protocol_message::Type::MESSAGE_EDIT);
+        notice.edited_message = text("Hola, soy Meta AI").into();
+        let mut edit = wa::Message::default();
+        edit.protocol_message = notice.into();
+        let (id, part) = bot_answer_part(&edit, None).unwrap();
+        assert_eq!((id.as_str(), part.conversation.as_deref()), ("FIRST", Some("Hola, soy Meta AI")));
     }
 }

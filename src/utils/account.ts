@@ -19,6 +19,11 @@ export function applyPrefill(request: DraftPrefill, jid: string, draft: string) 
 
 export const metaJid = "13135550002@s.whatsapp.net";
 
+/** Meta AI and WhatsApp's other assistants: they answer messages but take no calls. */
+export function isAssistant(jid?: string | null): boolean {
+  return Boolean(jid && /@bot$|^(1313555\d{4}|131655500\d{2})@s\.whatsapp\.net$/.test(jid));
+}
+
 export function webLink(value?: string | null): string | null {
   if (!value) return null;
   try {

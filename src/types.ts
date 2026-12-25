@@ -30,6 +30,8 @@ export interface ChatSummary {
   pinned_message_id?: string | null;
   avatar_hue: number;
   avatar_url?: string | null;
+  /** How far the last message got, when it is one of mine. */
+  last_status?: ReceiptStatus | null;
 }
 
 export function isChannel(c: ChatSummary): boolean {
@@ -169,6 +171,8 @@ export type StatusKind = "text" | "image" | "video" | (string & {});
 export interface StatusItem {
   id: string;
   author_jid: string;
+  /** The author's chat, which can have a different address than the status. */
+  chat_jid?: string | null;
   author_name: string;
   author_avatar_url?: string | null;
   timestamp: number;

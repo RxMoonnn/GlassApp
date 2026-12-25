@@ -16,6 +16,7 @@ import {
   isChannel,
 } from "../types";
 import { formatRelativeTime } from "../utils";
+import { isAssistant } from "../utils/account";
 import { Avatar } from "./Avatar";
 
 interface CallsViewProps {
@@ -75,7 +76,7 @@ export function CallsView({
   const callableContacts = useMemo(() => {
     const q = contactSearch.trim().toLowerCase();
     return chats
-      .filter((c) => !isChannel(c))
+      .filter((c) => !isChannel(c) && !isAssistant(c.jid))
       .filter((c) => !q || c.name.toLowerCase().includes(q) || c.jid.toLowerCase().includes(q))
       .sort((a, b) => b.timestamp - a.timestamp);
   }, [chats, contactSearch]);

@@ -31,6 +31,62 @@ compileFunction(outputFiles[0].text, ["module", "exports", "require"], { filenam
   component, component.exports, createRequire(entry)
 );
 
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+async function show(t, props) {
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  t.after(async () => {
+    await act(() => root.unmount());
+    host.remove();
+  });
+  await act(() => root.render(createElement(component.exports.StatusView, {
+    glassStyle: "regular", onMarkViewed: async () => {}, onDownloadStatusMedia: async () => null, ...props,
+  })));
+  return host;
+}
+const story = (id, author, ago, rest) => ({
+  id, author_jid: author + "@lid", author_name: author, timestamp: Math.floor(Date.now() / 1000) - ago,
+  kind: "text", text: "Texto " + id, viewed: false, ...rest,
+});
+
+test("someone's statuses continue at the first unseen one and wait a second", async t => {
+  const viewed = [];
+  const host = await show(t, {
+    openAuthorJid: "Ana@lid",
+    statuses: [story("a1", "Ana", 30, { viewed: true }), story("a2", "Ana", 20), story("a3", "Ana", 10), story("b1", "Beto", 5)],
+    onMarkViewed: async id => { viewed.push(id); },
+  });
+  assert.match(host.textContent, /Texto a2/);
+  await act(() => wait(600));
+  assert.deepEqual(viewed, []);
+  await act(() => wait(600));
+  assert.deepEqual(viewed, ["a2"]);
+});
+
+test("a video stays still for a second and starts without sound", async t => {
+  const played = [];
+  window.HTMLMediaElement.prototype.pause = () => {};
+  window.HTMLMediaElement.prototype.play = async function () { played.push(this.muted); };
+  await show(t, {
+    openAuthorJid: "Ana@lid",
+    statuses: [story("v", "Ana", 5, { kind: "video", media_data_url: "data:video/mp4;base64,AA==" })],
+  });
+  await act(() => wait(600));
+  assert.deepEqual(played, []);
+  await act(() => wait(600));
+  assert.deepEqual(played, [true]);
+});
+
+test("nothing counts as seen until a status is played", async t => {
+  const viewed = [];
+  const host = await show(t, { statuses: [story("a", "Ana", 5)], onMarkViewed: async id => { viewed.push(id); } });
+  await act(() => wait(1200));
+  assert.deepEqual(viewed, []);
+  await act(() => host.querySelector('[aria-label="Reproducir estados de Ana"]').click());
+  await act(() => wait(1200));
+  assert.deepEqual(viewed, ["a"]);
+});
+
 test("marking a story viewed does not skip the next author or replay a previous one", async t => {
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
@@ -64,16 +120,22 @@ test("marking a story viewed does not skip the next author or replay a previous 
   await act(() => root.render(createElement(Fixture)));
   const next = () => host.querySelector('[aria-label="Siguiente estado"]');
   const previous = () => host.querySelector('[aria-label="Estado anterior"]');
-  assert.deepEqual(viewed, ["Alfa"]);
+  assert.deepEqual(viewed, []);
   assert.equal(previous().disabled, true);
   assert.equal(next().disabled, false);
+  // The first one was only on display: it was never played.
   await act(() => next().click());
-  assert.deepEqual(viewed, ["Alfa", "Beta"]);
+  assert.deepEqual(viewed, []);
+  await act(() => wait(1100));
+  assert.deepEqual(viewed, ["Beta"]);
   await act(() => previous().click());
   assert.equal(previous().disabled, true);
   await act(() => next().click());
   await act(() => next().click());
-  assert.deepEqual(viewed, ["Alfa", "Beta", "Gamma"]);
+  // Moving past one that was about to play counts as having seen it.
+  assert.deepEqual(viewed, ["Beta", "Alfa"]);
+  await act(() => wait(1100));
+  assert.deepEqual(viewed, ["Beta", "Alfa", "Gamma"]);
   assert.equal(next().disabled, true);
 });
 

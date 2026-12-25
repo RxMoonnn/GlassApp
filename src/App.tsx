@@ -69,7 +69,7 @@ import { applyPresence, type ChatPresence, endActivity } from "./utils/presence"
 import { panelAlpha, readCristal, readCristalImage, saveCristal } from "./utils/cristal";
 import { QrLogin } from "./components/QrLogin";
 import { SettingsView } from "./components/SettingsView";
-import { Sidebar } from "./components/Sidebar";
+import { type ChatStatusRing, Sidebar } from "./components/Sidebar";
 import { StarredView } from "./components/StarredView";
 import { StatusView } from "./components/StatusView";
 import { TitleBar } from "./components/TitleBar";
@@ -178,6 +178,16 @@ function withSelfPreview(text: string): string {
   return text.startsWith("Tú: ") ? text : `Tú: ${text}`;
 }
 
+/** The list entry of a chat after sending a message there. */
+function afterSending(chat: ChatSummary, preview: string, sent: ChatMessage): ChatSummary {
+  return {
+    ...chat,
+    last_message: withSelfPreview(preview),
+    timestamp: sent.timestamp,
+    last_status: sent.receipt_status ?? "sent",
+  };
+}
+
 /** A shorter picture is only the preview that travels with the message. */
 const PREVIEW_LENGTH = 16_000;
 
@@ -275,6 +285,8 @@ export function App() {
   const answerFromPopup = useRef<(callId: string, accept: boolean) => void>(() => {});
   const [starredMessages, setStarredMessages] = useState<ChatMessage[]>([]);
   const [savedStickers, setSavedStickers] = useState<SavedSticker[]>([]);
+  /** Whose statuses were opened from the picture of their chat. */
+  const [statusAuthorJid, setStatusAuthorJid] = useState<string | null>(null);
   const [profileChatJid, setProfileChatJid] = useState<string | null>(null);
   const [searchTarget, setSearchTarget] = useState<{ jid: string; id: string } | null>(null);
   const [searchFocusSignal, setSearchFocusSignal] = useState(0);
@@ -1099,7 +1111,7 @@ export function App() {
       setChats((prev) =>
         prev.map((c) =>
           c.jid === selectedJid
-            ? { ...c, last_message: withSelfPreview(text), timestamp: sent.timestamp }
+            ? afterSending(c, text, sent)
             : c
         )
       );
@@ -1136,7 +1148,7 @@ export function App() {
     setChats((prev) =>
       prev.map((c) =>
         c.jid === selectedJid
-          ? { ...c, last_message: withSelfPreview(previewLabel), timestamp: sent.timestamp }
+          ? afterSending(c, previewLabel, sent)
           : c
       )
     );
@@ -1158,11 +1170,7 @@ export function App() {
     setChats((prev) =>
       prev.map((c) =>
         c.jid === selectedJid
-          ? {
-              ...c,
-              last_message: withSelfPreview("🎤 Nota de voz"),
-              timestamp: sent.timestamp,
-            }
+          ? afterSending(c, "🎤 Nota de voz", sent)
           : c
       )
     );
@@ -1245,14 +1253,14 @@ export function App() {
     if (!trimmed) return;
     const sent = await sendTextMessage(authorJid, trimmed);
     setMessagesByChat((prev) => {
-      const list = prev[authorJid] ?? [];
+      const list = prev[sent.chat_jid] ?? [];
       if (list.some((m) => m.id === sent.id)) return prev;
-      return { ...prev, [authorJid]: [...list, sent] };
+      return { ...prev, [sent.chat_jid]: [...list, sent] };
     });
     setChats((prev) =>
       prev.map((c) =>
-        c.jid === authorJid
-          ? { ...c, last_message: withSelfPreview(trimmed), timestamp: sent.timestamp }
+        c.jid === sent.chat_jid
+          ? afterSending(c, trimmed, sent)
           : c
       )
     );
@@ -1417,7 +1425,7 @@ export function App() {
       setChats((prev) =>
         prev.map((c) =>
           c.jid === chatJid
-            ? { ...c, last_message: withSelfPreview("Sticker"), timestamp: sent.timestamp }
+            ? afterSending(c, "Sticker", sent)
             : c
         )
       );
@@ -1605,11 +1613,7 @@ export function App() {
                   : latest.kind === "audio"
                     ? "🎵 Nota de voz"
                     : "Mensaje reenviado");
-            return {
-              ...c,
-              last_message: withSelfPreview(preview),
-              timestamp: latest.timestamp,
-            };
+            return afterSending(c, preview, latest);
           })
         );
       }
@@ -1954,6 +1958,16 @@ export function App() {
     0
   );
   const unviewedStatusesCount = statuses.filter((s) => !s.viewed && !s.muted).length;
+  const statusByChat = useMemo(() => {
+    const map = new Map<string, ChatStatusRing>();
+    for (const s of statuses) {
+      if (s.muted) continue;
+      const jid = s.chat_jid || s.author_jid;
+      const unseen = !s.viewed || Boolean(map.get(jid)?.unseen);
+      map.set(jid, { authorJid: s.author_jid, unseen });
+    }
+    return map;
+  }, [statuses]);
   const hideChatsSidebar =
     activeTab === "settings" ||
     activeTab === "starred" ||
@@ -1984,6 +1998,7 @@ export function App() {
       unreadChannelsCount={unreadChannelsCount}
       updateAvailable={updateAvailable}
       onChangeTab={(tab) => {
+        setStatusAuthorJid(null);
         setActiveTab(tab);
         if (tab === "chats") setShowChatsSignal((n) => n + 1);
       }}
@@ -2043,6 +2058,11 @@ export function App() {
               selectedJid={selectedJid}
               filter={chatFilter}
               glassStyle={glassStyle}
+              statusByChat={statusByChat}
+              onOpenStatus={(authorJid) => {
+                setStatusAuthorJid(authorJid);
+                setActiveTab("statuses");
+              }}
               onSelectChat={handleSelectChat}
               onFilterChange={setChatFilter}
               onOpenProfile={handleOpenProfile}
@@ -2144,6 +2164,7 @@ export function App() {
                   statuses={statuses}
                   chats={chats}
                   glassStyle={glassStyle}
+                  openAuthorJid={statusAuthorJid}
                   onMarkViewed={handleMarkStatusViewed}
                   onDownloadStatusMedia={handleDownloadStatusMedia}
                   onReplyToStatus={handleReplyToStatus}

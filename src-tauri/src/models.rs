@@ -10,13 +10,26 @@ pub fn hue_from_jid(jid: &str) -> u16 {
     (hash % 360) as u16
 }
 
+/// The chat with Meta AI, and the address the same bot uses in newer places.
+pub const META_AI_JID: &str = "13135550002@s.whatsapp.net";
+pub const META_AI_BOT_JID: &str = "867051314767696@bot";
+
+/// Whether this is one of WhatsApp's AI bots, which do not take calls.
+pub fn is_bot_jid(jid: &str) -> bool {
+    let (user, server) = jid.split_once('@').unwrap_or((jid, ""));
+    server == "bot"
+        || (server == "s.whatsapp.net"
+            && (user.starts_with("1313555") && user.len() == 11
+                || user.starts_with("131655500") && user.len() == 11))
+}
+
 /// Format a phone number from a WhatsApp JID into a readable international format
 /// (e.g. `573001234567@s.whatsapp.net` -> `+57 300 1234567`).
 pub fn format_phone_from_jid(jid: &str) -> String {
     if jid.ends_with("@g.us") {
         return "Grupo".to_string();
     }
-    if jid.ends_with("@bot") || jid == "13135550002@s.whatsapp.net" {
+    if jid.ends_with("@bot") || jid == META_AI_JID {
         return "Meta AI".to_string();
     }
     let user = jid.split('@').next().unwrap_or(jid);
@@ -138,6 +151,9 @@ pub struct ChatSummary {
     pub favorite: bool,
     pub blocked: bool,
     pub pinned_message_id: Option<String>,
+    /// How far the last message got, when this account sent it.
+    #[serde(default)]
+    pub last_status: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -196,6 +212,9 @@ pub struct SavedSticker {
 pub struct StatusItem {
     pub id: String,
     pub author_jid: String,
+    /// The author's chat, which can be stored under their number instead of their LID.
+    #[serde(default)]
+    pub chat_jid: Option<String>,
     pub author_name: String,
     pub author_avatar_url: Option<String>,
     pub timestamp: i64,

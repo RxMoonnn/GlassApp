@@ -56,6 +56,8 @@ async function renderApp(t) {
     host.remove();
   });
   await act(async () => { root.render(createElement(component.exports.App)); });
+  // On a busy computer the first chat takes a moment to open.
+  for (let i = 0; i < 100 && !query("main textarea"); i += 1) await act(() => wait(20));
 }
 async function attach(target, eventType = "drop") {
   const files = [new File(["1"], "uno.pdf", { type: "application/pdf" }), new File(["2"], "dos.zip")];
@@ -293,4 +295,33 @@ test("asking Meta AI about a picture opens its chat with the picture attached", 
   await act(async () => wait(40));
   assert.match(dialog().textContent, /Meta AI/);
   assert.match(dialog().textContent, /imagen\.png/);
+});
+
+test("the ring around a picture opens that person's statuses", async t => {
+  await renderApp(t);
+  const ring = name => chat(name).querySelector("[data-status]");
+  assert.equal(ring("Sofía").dataset.status, "new");
+  assert.equal(ring("Carlos").dataset.status, "seen");
+  await act(async () => ring("Carlos").click());
+  assert.match(query("main").textContent, /Atardecer increíble/);
+});
+
+test("the list shows how far my last message got", async t => {
+  await renderApp(t);
+  assert.ok(chat("Carlos").querySelector('[aria-label="Leído"]'));
+  assert.doesNotMatch(chat("Carlos").textContent, /Tú:/);
+  assert.equal(chat("Sofía").querySelector('[aria-label="Leído"], [aria-label="Enviado"]'), null);
+});
+
+test("Meta AI has no call buttons", async t => {
+  await renderApp(t);
+  await act(async () => window.glassappDemo.onChatUpdated({
+    jid: "13135550002@s.whatsapp.net", name: "Meta AI", last_message: "Hola", timestamp: Math.floor(Date.now() / 1000),
+    unread: 0, is_group: false, avatar_hue: 200,
+  }));
+  await act(async () => chat("Carlos").click());
+  assert.ok(query('main [aria-label="Llamar"]'));
+  await act(async () => chat("Meta AI").click());
+  assert.equal(query('main [aria-label="Llamar"], main [aria-label="Videollamada"]'), null);
+  assert.match(query("main").textContent, /Asistente de IA de Meta/);
 });

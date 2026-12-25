@@ -6,6 +6,7 @@ import {
   BellOff,
   ChevronLeft,
   ChevronRight,
+  CircleDashed,
   Heart,
   Loader2,
   Mail,
@@ -35,9 +36,18 @@ import {
 } from "../types";
 import { formatChatListTime } from "../utils";
 import { Avatar } from "./Avatar";
+import { MessageStatusTicks } from "./MessageStatusTicks";
 import { ContextMenu, type ContextMenuItem } from "./ContextMenu";
 
+export interface ChatStatusRing {
+  authorJid: string;
+  unseen: boolean;
+}
+
 interface SidebarProps {
+  /** Chats whose person has statuses, which show a ring around the picture. */
+  statusByChat?: Map<string, ChatStatusRing>;
+  onOpenStatus?: (authorJid: string) => void;
   chats: ChatSummary[];
   selectedJid: string | null;
   filter: ChatFilter;
@@ -64,6 +74,8 @@ interface SidebarProps {
 }
 
 export function Sidebar({
+  statusByChat,
+  onOpenStatus,
   chats,
   selectedJid,
   filter,
@@ -196,6 +208,16 @@ export function Sidebar({
         const target = contextMenu.chat;
         const isOneToOne = !target.is_group && !isChannel(target);
         const list: ContextMenuItem[] = [];
+
+        const ring = statusByChat?.get(target.jid);
+        if (ring && onOpenStatus) {
+          list.push({
+            id: "status",
+            label: "Ver estados",
+            icon: <CircleDashed className="h-4 w-4" />,
+            onClick: () => onOpenStatus(ring.authorJid),
+          });
+        }
 
         if (onOpenProfile) {
           list.push({
@@ -430,6 +452,12 @@ export function Sidebar({
             {filteredChats.map((chat) => {
               const selected = chat.jid === selectedJid;
               const isDragTarget = dragOverJid === chat.jid;
+              const ring = statusByChat?.get(chat.jid);
+              // The ticks already say who wrote it, except in a group, where others write too.
+              const preview =
+                chat.last_status && !chat.is_group
+                  ? chat.last_message.replace(/^Tú: /, "")
+                  : chat.last_message;
               return (
                 <button
                   key={chat.jid}
@@ -490,7 +518,24 @@ export function Sidebar({
                     </span>
                   )}
                   {/* Avatar */}
-                  <div className="relative h-10 w-10 shrink-0">
+                  <div
+                    className="relative h-10 w-10 shrink-0 rounded-full"
+                    data-status={ring ? (ring.unseen ? "new" : "seen") : undefined}
+                    title={ring ? `Ver estados de ${chat.name}` : undefined}
+                    style={
+                      ring && {
+                        outline: ring.unseen
+                          ? "2.5px solid #25d366"
+                          : "1.5px solid color-mix(in srgb, var(--text-tertiary) 45%, transparent)",
+                        outlineOffset: "2px",
+                      }
+                    }
+                    onClick={(e) => {
+                      if (!ring || !onOpenStatus) return;
+                      e.stopPropagation();
+                      onOpenStatus(ring.authorJid);
+                    }}
+                  >
                     <Avatar
                       name={chat.name}
                       seed={chat.jid || chat.name}
@@ -553,10 +598,15 @@ export function Sidebar({
                         }
                         return (
                           <p
-                            className="truncate text-[13px]"
+                            className="flex min-w-0 items-center gap-1 text-[13px]"
                             style={{ color: "var(--text-secondary)" }}
                           >
-                            {showPreviews ? chat.last_message || "Sin mensajes recientes" : ""}
+                            {chat.last_status && (
+                              <MessageStatusTicks status={chat.last_status} fromMe />
+                            )}
+                            <span className="truncate">
+                              {showPreviews ? preview || "Sin mensajes recientes" : ""}
+                            </span>
                           </p>
                         );
                       })()}

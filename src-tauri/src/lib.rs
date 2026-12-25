@@ -214,11 +214,12 @@ fn list_statuses(state: State<'_, AppState>) -> Result<Vec<StatusItem>, String> 
 
 #[tauri::command(async)]
 fn mark_status_viewed(state: State<'_, AppState>, status_id: String) -> Result<(), String> {
-    state
-        .db
-        .mark_status_viewed(&status_id)
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+    let first_time = state.db.mark_status_viewed(&status_id).map_err(|e| e.to_string())?;
+    if first_time {
+        let wa = Arc::clone(&state.wa);
+        tauri::async_runtime::spawn(async move { wa.sync_status_viewed(status_id).await });
+    }
+    Ok(())
 }
 
 #[tauri::command(async)]

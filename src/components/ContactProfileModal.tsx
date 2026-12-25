@@ -26,6 +26,7 @@ import { getChatMediaIndex, getFullProfilePicture } from "../api";
 import { saveFileAs } from "../utils/savedFiles";
 import type { ChatMessage, ChatSummary, GlassStyle } from "../types";
 import { formatChatListTime } from "../utils";
+import { isAssistant } from "../utils/account";
 import { Avatar } from "./Avatar";
 import { LiquidImageViewer } from "./LiquidImageViewer";
 import { LiquidVideoPlayer } from "./MediaPlayers";
@@ -491,50 +492,60 @@ export function ContactProfileModal({
                 color: "var(--text-secondary)",
               }}
             >
-              <Lock className="h-3 w-3 text-[var(--accent-green)]" />
-              Cifrado de extremo a extremo
+              {isAssistant(chat.jid) ? (
+                "Asistente de IA de Meta"
+              ) : (
+                <>
+                  <Lock className="h-3 w-3 text-[var(--accent-green)]" />
+                  Cifrado de extremo a extremo
+                </>
+              )}
             </span>
 
             {/* 6 Floating Liquid Glass Quick-Action Orbs (2 clean rows of 3) */}
             <div className="mt-5 grid w-full grid-cols-3 gap-2.5">
-              <button
-                type="button"
-                onClick={() => {
-                  if (onStartCall) {
-                    onClose();
-                    onStartCall(chat, false);
-                  } else {
-                    showToast("Llamadas no disponibles");
-                  }
-                }}
-                className="spring-tap flex cursor-pointer flex-col items-center gap-1.5 rounded-xl px-2 py-3 transition-colors hover:bg-[var(--surface-active)]"
-                style={{
-                  background: "var(--surface-hover)",
-                  borderColor: "var(--divider-color)",
-                  color: "var(--text-primary)",
-                }}
-              >
-                <Phone className="h-4.5 w-4.5 text-[var(--text-secondary)]" />
-                <span className="text-[11px] font-medium">Llamar</span>
-              </button>
+              {!isAssistant(chat.jid) && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (onStartCall) {
+                        onClose();
+                        onStartCall(chat, false);
+                      } else {
+                        showToast("Llamadas no disponibles");
+                      }
+                    }}
+                    className="spring-tap flex cursor-pointer flex-col items-center gap-1.5 rounded-xl px-2 py-3 transition-colors hover:bg-[var(--surface-active)]"
+                    style={{
+                      background: "var(--surface-hover)",
+                      borderColor: "var(--divider-color)",
+                      color: "var(--text-primary)",
+                    }}
+                  >
+                    <Phone className="h-4.5 w-4.5 text-[var(--text-secondary)]" />
+                    <span className="text-[11px] font-medium">Llamar</span>
+                  </button>
 
-              <button
-                type="button"
-                disabled={!onStartCall || chat.is_group}
-                onClick={() => {
-                  onClose();
-                  onStartCall?.(chat, true);
-                }}
-                className="spring-tap flex cursor-pointer flex-col items-center gap-1.5 rounded-xl px-2 py-3 transition-colors hover:bg-[var(--surface-active)] disabled:cursor-not-allowed disabled:opacity-50"
-                style={{
-                  background: "var(--surface-hover)",
-                  borderColor: "var(--divider-color)",
-                  color: "var(--text-primary)",
-                }}
-              >
-                <Video className="h-4.5 w-4.5 text-[var(--text-secondary)]" />
-                <span className="text-[11px] font-medium">Video</span>
-              </button>
+                  <button
+                    type="button"
+                    disabled={!onStartCall || chat.is_group}
+                    onClick={() => {
+                      onClose();
+                      onStartCall?.(chat, true);
+                    }}
+                    className="spring-tap flex cursor-pointer flex-col items-center gap-1.5 rounded-xl px-2 py-3 transition-colors hover:bg-[var(--surface-active)] disabled:cursor-not-allowed disabled:opacity-50"
+                    style={{
+                      background: "var(--surface-hover)",
+                      borderColor: "var(--divider-color)",
+                      color: "var(--text-primary)",
+                    }}
+                  >
+                    <Video className="h-4.5 w-4.5 text-[var(--text-secondary)]" />
+                    <span className="text-[11px] font-medium">Video</span>
+                  </button>
+                </>
+              )}
 
               <button
                 type="button"
@@ -1017,26 +1028,27 @@ export function ContactProfileModal({
                 </button>
               </div>
 
-              {/* Cifrado de extremo a extremo */}
-              <div
-                className="flex items-center gap-3 px-4 py-3.5"
-                style={{ borderColor: "var(--divider-color)" }}
-              >
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-green)]/20 text-[var(--accent-green)]">
-                  <Lock className="h-4 w-4" />
-                </span>
-                <div className="min-w-0">
-                  <p
-                    className="text-[13px] font-medium"
-                    style={{ color: "var(--text-primary)" }}
-                  >
-                    Cifrado de extremo a extremo
-                  </p>
-                  <p className="text-[11px]" style={{ color: "var(--text-tertiary)" }}>
-                    Los mensajes y archivos multimedia están protegidos en este dispositivo.
-                  </p>
+              {!isAssistant(chat.jid) && (
+                <div
+                  className="flex items-center gap-3 px-4 py-3.5"
+                  style={{ borderColor: "var(--divider-color)" }}
+                >
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-green)]/20 text-[var(--accent-green)]">
+                    <Lock className="h-4 w-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <p
+                      className="text-[13px] font-medium"
+                      style={{ color: "var(--text-primary)" }}
+                    >
+                      Cifrado de extremo a extremo
+                    </p>
+                    <p className="text-[11px]" style={{ color: "var(--text-tertiary)" }}>
+                      Los mensajes y archivos multimedia están protegidos en este dispositivo.
+                    </p>
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
           </div>
         </div>

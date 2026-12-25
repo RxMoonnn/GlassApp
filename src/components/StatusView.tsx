@@ -24,6 +24,8 @@ interface StatusViewProps {
   chats?: ChatSummary[];
   glassStyle: GlassStyle;
   dock?: ReactNode;
+  /** Whose statuses to play right away. Without it, nothing plays until someone is chosen. */
+  openAuthorJid?: string | null;
   onMarkViewed: (id: string) => Promise<void>;
   onDownloadStatusMedia: (statusId: string) => Promise<StatusItem | null>;
   onReplyToStatus: (authorJid: string, text: string) => Promise<void>;
@@ -45,10 +47,15 @@ interface SenderStatusGroup {
 
 const IMAGE_STORY_DURATION_MS = 6000;
 const IMAGE_THUMB_THRESHOLD = 24000;
-/** A photo never waits longer than this for its sharp version. */
-const MAX_WAIT_MS = 1000;
+/** Every story stays still this long before it plays, which also gives its file time to arrive. */
+const START_DELAY_MS = 1000;
 /** Stories after the current one that are made ready in advance. */
 const PRELOAD_AHEAD = 3;
+
+/** Where to continue with someone: their first unseen story, or the beginning. */
+function resumeIndex(group: SenderStatusGroup): number {
+  return Math.max(0, group.items.findIndex((item) => !item.viewed));
+}
 
 function needsHdUpgrade(story: StatusItem): boolean {
   if (!story.has_hd_media) return false;
@@ -76,7 +83,7 @@ interface PreviewCardProps {
 }
 
 function AdjacentPreviewCard({ group, side, onClick }: PreviewCardProps) {
-  const previewStory = group.items[0];
+  const previewStory = group.items[resumeIndex(group)];
   const isImageLike =
     previewStory &&
     (previewStory.kind === "image" || previewStory.kind === "video") &&
@@ -151,6 +158,7 @@ export function StatusView({
   chats = [],
   glassStyle,
   dock,
+  openAuthorJid = null,
   onMarkViewed,
   onDownloadStatusMedia,
   onReplyToStatus,
@@ -174,7 +182,7 @@ export function StatusView({
 
     for (const item of statuses) {
       if (!item.viewed && !item.muted) unviewedTotal += 1;
-      const chatMeta = chatMetaByJid.get(item.author_jid);
+      const chatMeta = chatMetaByJid.get(item.chat_jid || item.author_jid);
       const existing = map.get(item.author_jid);
       if (existing) {
         existing.items.push(item);
@@ -255,11 +263,19 @@ export function StatusView({
   }, [playbackGroups, playbackOrder]);
   const sliderGroups = viewingMutedMode ? mutedGroups : playbackGroups;
 
-  const [selectedAuthorJid, setSelectedAuthorJid] = useState<string | null>(null);
-  const [storyIndex, setStoryIndex] = useState(0);
-  const [isPaused, setIsPaused] = useState(false);
+  const openGroup = openAuthorJid
+    ? sliderGroups.find((g) => g.author_jid === openAuthorJid) ?? null
+    : null;
+  const [selectedAuthorJid, setSelectedAuthorJid] = useState<string | null>(
+    openGroup?.author_jid ?? null
+  );
+  const [storyIndex, setStoryIndex] = useState(openGroup ? resumeIndex(openGroup) : 0);
+  // The author can see who watched, so nothing plays or counts as seen before the person asks.
+  const [begun, setBegun] = useState(Boolean(openGroup));
+  const [pausedByUser, setIsPaused] = useState(false);
+  const isPaused = pausedByUser || !begun;
   const [isReplyFocused, setIsReplyFocused] = useState(false);
-  const [muted, setMuted] = useState(false);
+  const [muted, setMuted] = useState(true);
   const [progress, setProgress] = useState(0); // 0..1 for current segment
   const [downloadingHdIds, setDownloadingHdIds] = useState<Record<string, boolean>>({});
   const [refreshingList, setRefreshingList] = useState(false);
@@ -269,7 +285,7 @@ export function StatusView({
   const [replyToast, setReplyToast] = useState<string | null>(null);
 
   const [failedIds, setFailedIds] = useState<Record<string, boolean>>({});
-  const [waitedEnough, setWaitedEnough] = useState(false);
+  const [startedId, setStartedId] = useState<string | null>(null);
   const hdRequestedRef = useRef<Set<string>>(new Set());
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -286,7 +302,8 @@ export function StatusView({
     }
     if (!selectedAuthorJid || !sliderGroups.some((g) => g.author_jid === selectedAuthorJid)) {
       setSelectedAuthorJid(sliderGroups[0].author_jid);
-      setStoryIndex(0);
+      setStoryIndex(resumeIndex(sliderGroups[0]));
+      setBegun(false);
       setProgress(0);
     }
   }, [sliderGroups, selectedAuthorJid, viewingMutedMode, mutedGroups.length, activeGroups.length]);
@@ -323,13 +340,6 @@ export function StatusView({
     };
   }, []);
 
-  // Automatically mark displayed status as viewed
-  useEffect(() => {
-    if (currentStory && !currentStory.viewed) {
-      void onMarkViewed(currentStory.id);
-    }
-  }, [currentStory?.id, currentStory?.viewed, onMarkViewed]);
-
   const requestMedia = useCallback(
     (storyId: string) => {
       if (hdRequestedRef.current.has(storyId)) return;
@@ -356,21 +366,49 @@ export function StatusView({
   }, [activeGroup, currentStory, safeIndex, nextGroup, requestMedia]);
 
   useEffect(() => {
-    setWaitedEnough(false);
-    const timer = window.setTimeout(() => setWaitedEnough(true), MAX_WAIT_MS);
-    return () => window.clearTimeout(timer);
-  }, [currentStory?.id]);
-  const isWaitingForHd = isDownloadingCurrentHd && !waitedEnough;
+    const id = currentStory?.id;
+    if (!id || !begun) return;
+    const timer = window.setTimeout(() => setStartedId(id), START_DELAY_MS);
+    return () => {
+      window.clearTimeout(timer);
+      setStartedId(null);
+    };
+  }, [currentStory?.id, begun]);
+  const hasStarted = Boolean(currentStory && startedId === currentStory.id);
 
-  const selectGroup = useCallback((authorJid: string, index = 0) => {
-    setSelectedAuthorJid(authorJid);
-    setStoryIndex(index);
+  const markCurrentViewed = useCallback(() => {
+    if (begun && currentStory && !currentStory.viewed) void onMarkViewed(currentStory.id);
+  }, [begun, currentStory, onMarkViewed]);
+
+  // A story counts as seen once it starts, or when the person moves past it before that.
+  useEffect(() => {
+    if (hasStarted) markCurrentViewed();
+  }, [hasStarted, markCurrentViewed]);
+
+  const begin = useCallback(() => {
+    if (begun) return;
+    setBegun(true);
+    setIsPaused(false);
+  }, [begun]);
+
+  const togglePaused = useCallback(() => {
+    if (begun) setIsPaused((p) => !p);
+    else begin();
+  }, [begun, begin]);
+
+  const selectGroup = useCallback((group: SenderStatusGroup) => {
+    markCurrentViewed();
+    setSelectedAuthorJid(group.author_jid);
+    setStoryIndex(resumeIndex(group));
     setProgress(0);
     setIsPaused(false);
-  }, []);
+    setBegun(true);
+  }, [markCurrentViewed]);
 
   const goPrev = useCallback(() => {
     if (!activeGroup) return;
+    markCurrentViewed();
+    begin();
     if (safeIndex > 0) {
       setStoryIndex(safeIndex - 1);
       setProgress(0);
@@ -381,10 +419,12 @@ export function StatusView({
       setStoryIndex(prevGroup.items.length - 1);
       setProgress(0);
     }
-  }, [activeGroup, safeIndex, prevGroup]);
+  }, [activeGroup, safeIndex, prevGroup, markCurrentViewed, begin]);
 
   const goNext = useCallback(() => {
     if (!activeGroup) return;
+    markCurrentViewed();
+    begin();
     if (safeIndex < activeGroup.items.length - 1) {
       setStoryIndex(safeIndex + 1);
       setProgress(0);
@@ -392,14 +432,14 @@ export function StatusView({
     }
     if (nextGroup) {
       setSelectedAuthorJid(nextGroup.author_jid);
-      setStoryIndex(0);
+      setStoryIndex(resumeIndex(nextGroup));
       setProgress(0);
     } else {
       // Reached the very end — complete bar and pause
       setProgress(1);
       setIsPaused(true);
     }
-  }, [activeGroup, safeIndex, nextGroup]);
+  }, [activeGroup, safeIndex, nextGroup, markCurrentViewed, begin]);
 
   // Reset progress when active story changes
   useEffect(() => {
@@ -411,20 +451,20 @@ export function StatusView({
     const vid = videoRef.current;
     if (!vid || !isVideoReady) return;
     vid.muted = muted;
-    if (isPaused || isReplyFocused) {
+    if (isPaused || isReplyFocused || !hasStarted) {
       vid.pause();
     } else {
       void vid.play().catch(() => {
         // Autoplay may be blocked until user interaction
       });
     }
-  }, [isPaused, isReplyFocused, muted, isVideoReady, currentStory?.id]);
+  }, [isPaused, isReplyFocused, hasStarted, muted, isVideoReady, currentStory?.id]);
 
   // Smooth rAF progress bar for non-video stories (images & text)
   useEffect(() => {
     if (!currentStory) return;
     if (currentStory.kind === "video") return; // Video drives its own progress
-    if (isPaused || isReplyFocused || isWaitingForHd) return;
+    if (isPaused || isReplyFocused || !hasStarted) return;
 
     let rafId = 0;
     let lastTime = performance.now();
@@ -445,7 +485,7 @@ export function StatusView({
 
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
-  }, [currentStory?.id, currentStory?.kind, isPaused, isReplyFocused, isWaitingForHd, goNext]);
+  }, [currentStory?.id, currentStory?.kind, isPaused, isReplyFocused, hasStarted, goNext]);
 
   // Keyboard navigation: ArrowLeft, ArrowRight, Space
   useEffect(() => {
@@ -466,12 +506,12 @@ export function StatusView({
         goNext();
       } else if (e.code === "Space" || e.key === " ") {
         e.preventDefault();
-        setIsPaused((p) => !p);
+        togglePaused();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [goPrev, goNext]);
+  }, [goPrev, goNext, togglePaused]);
 
   // Auto-pause story playback when the window loses focus or tab becomes hidden
   useEffect(() => {
@@ -566,7 +606,7 @@ export function StatusView({
         type="button"
         onClick={() => {
           setViewingMutedMode(isMutedRow);
-          selectGroup(group.author_jid, 0);
+          selectGroup(group);
         }}
         className="sidebar-row-spring flex w-full cursor-pointer items-center gap-3 rounded-[20px] px-2.5 py-2 text-left"
         style={
@@ -739,7 +779,7 @@ export function StatusView({
             <AdjacentPreviewCard
               group={prevGroup}
               side="left"
-              onClick={() => selectGroup(prevGroup.author_jid, 0)}
+              onClick={() => selectGroup(prevGroup)}
             />
           ) : (
             <div className="hidden xl:block w-[190px] shrink-0" aria-hidden="true" />
@@ -813,7 +853,6 @@ export function StatusView({
                     key={currentStory.id}
                     ref={videoRef}
                     src={currentStory.media_data_url!}
-                    autoPlay
                     playsInline
                     muted={muted}
                     onTimeUpdate={(e) => {
@@ -849,6 +888,19 @@ export function StatusView({
               </div>
             )}
 
+            {!begun && (
+              <button
+                type="button"
+                onClick={begin}
+                aria-label={`Reproducir estados de ${activeGroup.author_name}`}
+                className="absolute inset-0 z-10 flex cursor-pointer items-center justify-center bg-black/35"
+              >
+                <span className="flex h-16 w-16 items-center justify-center rounded-full bg-black/60 text-white">
+                  <Play className="h-7 w-7 translate-x-[2px] fill-current" />
+                </span>
+              </button>
+            )}
+
             {currentStory.kind !== "text" && failedIds[currentStory.id] && (
               <button
                 type="button"
@@ -874,6 +926,8 @@ export function StatusView({
                       key={st.id}
                       type="button"
                       onClick={() => {
+                        markCurrentViewed();
+                        begin();
                         setStoryIndex(idx);
                         setProgress(0);
                       }}
@@ -918,7 +972,7 @@ export function StatusView({
                 <div className="flex shrink-0 items-center gap-1.5">
                   <button
                     type="button"
-                    onClick={() => setIsPaused((p) => !p)}
+                    onClick={togglePaused}
                     title={isPaused ? "Reanudar (Espacio)" : "Pausar (Espacio)"}
                     aria-label={isPaused ? "Reanudar estado" : "Pausar estado"}
                     className="spring-tap flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-white/20 bg-black/35 text-white backdrop-blur-md hover:bg-black/50"
@@ -1051,7 +1105,7 @@ export function StatusView({
             <AdjacentPreviewCard
               group={nextGroup}
               side="right"
-              onClick={() => selectGroup(nextGroup.author_jid, 0)}
+              onClick={() => selectGroup(nextGroup)}
             />
           ) : (
             <div className="hidden xl:block w-[190px] shrink-0" aria-hidden="true" />
@@ -1077,7 +1131,7 @@ export function StatusView({
                 onClick={() => {
                   setShowMutedSection(true);
                   setViewingMutedMode(true);
-                  selectGroup(mutedGroups[0].author_jid, 0);
+                  selectGroup(mutedGroups[0]);
                 }}
                 className="btn-quiet mt-4 inline-flex items-center gap-1.5"
                 style={{ color: "var(--text-primary)" }}

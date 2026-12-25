@@ -6,7 +6,6 @@ import {
   BarChart2,
   BookmarkPlus,
   Check,
-  CheckCheck,
   Copy,
   CornerDownRight,
   CornerUpRight,
@@ -73,6 +72,8 @@ import type {
 } from "../types";
 import { formatMessageTime, toMs } from "../utils";
 import { AudioPlayer } from "./AudioPlayer";
+import { MessageStatusTicks } from "./MessageStatusTicks";
+import { isAssistant } from "../utils/account";
 import { Avatar } from "./Avatar";
 import { DocumentCard } from "./DocumentCard";
 import { DocumentViewer } from "./DocumentViewer";
@@ -867,33 +868,6 @@ function AutoHdImage({
   );
 }
 
-function MessageStatusTicks({
-  status,
-  fromMe,
-}: {
-  status?: ReceiptStatus;
-  fromMe: boolean;
-}) {
-  if (!fromMe) return null;
-  if (status === "read") {
-    return (
-      <CheckCheck
-        aria-label="Leído"
-        className="h-3.5 w-3.5 shrink-0 text-[var(--accent-blue)]"
-      />
-    );
-  }
-  if (status === "delivered") {
-    return (
-      <CheckCheck
-        aria-label="Entregado"
-        className="h-3.5 w-3.5 shrink-0 opacity-80"
-      />
-    );
-  }
-  return <Check aria-label="Enviado" className="h-3.5 w-3.5 shrink-0 opacity-75" />;
-}
-
 interface AutoDownloadGifProps {
   mediaSrc?: string | null;
   caption?: string | null;
@@ -1092,6 +1066,7 @@ export function ChatView({
   onAskMetaAi,
   readOnly = false,
 }: ChatViewProps) {
+  const assistant = isAssistant(chat?.jid);
   const [draft, setDraft] = useState("");
   // Unsent text is kept per chat so switching chats never carries a draft into another one.
   const draftRef = useRef(draft);
@@ -2071,7 +2046,7 @@ export function ChatView({
   const renderMeta = (msg: ChatMessage) => (
     <>
       {msg.starred && <Star className="h-2.5 w-2.5 fill-current text-[var(--accent-blue)]" />}
-      {msg.edited && <span className="italic opacity-80">Editado</span>}
+      {msg.edited && !assistant && <span className="italic opacity-80">Editado</span>}
       <span>{formatMessageTime(msg.timestamp)}</span>
       <MessageStatusTicks status={msg.receipt_status} fromMe={msg.from_me} />
     </>
@@ -2237,7 +2212,7 @@ export function ChatView({
           }
 
           // 8. Pregúntale a Meta AI
-          if (onAskMetaAi && (target.kind === "image" || target.text?.trim())) {
+          if (onAskMetaAi && !assistant && (target.kind === "image" || target.text?.trim())) {
             list.push({
               id: "ask-meta-ai",
               label: "Pregúntale a Meta AI",
@@ -2432,6 +2407,8 @@ export function ChatView({
                   <span>{formatLastSeen(presence.last_seen)}</span>
                 ) : isChannel(chat) ? (
                   <span>Canal de difusión</span>
+                ) : assistant ? (
+                  <span>Asistente de IA de Meta</span>
                 ) : (
                   <>
                     <Lock className="h-3 w-3 shrink-0 opacity-80" />
@@ -2447,7 +2424,7 @@ export function ChatView({
           </button>
 
           <div className="flex shrink-0 items-center">
-            {!readOnly && (
+            {!readOnly && !assistant && (
               <>
                 <button
                   type="button"
@@ -4039,7 +4016,7 @@ export function ChatView({
                                 {msg.starred && (
                                   <Star className="h-2.5 w-2.5 fill-current text-[var(--accent-blue)]" />
                                 )}
-                                {msg.edited && (
+                                {msg.edited && !assistant && (
                                   <span className="italic opacity-80">Editado</span>
                                 )}
                                 <span>{formatMessageTime(msg.timestamp)}</span>
@@ -4119,7 +4096,7 @@ export function ChatView({
                           {msg.starred && (
                             <Star className="h-2.5 w-2.5 fill-current text-[var(--accent-blue)]" />
                           )}
-                          {msg.edited && <span className="italic opacity-80">Editado</span>}
+                          {msg.edited && !assistant && <span className="italic opacity-80">Editado</span>}
                           <span>{formatMessageTime(msg.timestamp)}</span>
                           <MessageStatusTicks
                             status={msg.receipt_status}
