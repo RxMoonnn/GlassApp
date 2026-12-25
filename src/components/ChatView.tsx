@@ -11,7 +11,6 @@ import {
   CornerUpRight,
   Download,
   FileText,
-  FolderOpen,
   Forward,
   Image as ImageIcon,
   Loader2,

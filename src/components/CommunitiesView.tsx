@@ -5,7 +5,6 @@ import {
   MessagesSquare,
   RefreshCw,
   Search,
-  Users,
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -14,7 +13,6 @@ import {
   type ChatSummary,
   type CommunityGroup,
   type CommunitySummary,
-  type GlassStyle,
   isChannel,
 } from "../types";
 import { formatChatListTime } from "../utils";
@@ -22,7 +20,6 @@ import { Avatar } from "./Avatar";
 
 interface CommunitiesViewProps {
   chats: ChatSummary[];
-  glassStyle: GlassStyle;
   onOpenGroup: (chatJid: string) => void;
 }
 
@@ -31,7 +28,7 @@ function memberLabel(count?: number | null): string | null {
   return `${count} ${count === 1 ? "miembro" : "miembros"}`;
 }
 
-export function CommunitiesView({ chats, glassStyle, onOpenGroup }: CommunitiesViewProps) {
+export function CommunitiesView({ chats, onOpenGroup }: CommunitiesViewProps) {
   const [communities, setCommunities] = useState<CommunitySummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);

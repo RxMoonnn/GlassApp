@@ -1,12 +1,11 @@
 import { ArrowUpRight, Star, Volume2 } from "lucide-react";
-import type { ChatMessage, ChatSummary, GlassStyle } from "../types";
+import type { ChatMessage, ChatSummary } from "../types";
 import { formatChatListTime } from "../utils";
 import { Avatar } from "./Avatar";
 
 interface StarredViewProps {
   messages: ChatMessage[];
   chats: ChatSummary[];
-  glassStyle: GlassStyle;
   onJumpToChat: (chatJid: string) => void;
   onUnstar: (chatJid: string, messageId: string) => Promise<void>;
 }
@@ -14,7 +13,6 @@ interface StarredViewProps {
 export function StarredView({
   messages,
   chats,
-  glassStyle,
   onJumpToChat,
   onUnstar,
 }: StarredViewProps) {

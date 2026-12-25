@@ -798,6 +798,8 @@ pub fn run() {
                     Err(_) => return Err(std::io::Error::other("GlassApp ya está abierta").into()),
                 }
             }
+            // Only once no other copy of the app can be using them.
+            notifications::clear_pictures();
             app.manage(vault::Vault::new(data_dir, instance));
             desktop::install_tray(app.handle())?;
             call_popup::install(app.handle());

@@ -14,8 +14,6 @@ import {
 import {
   useCallback,
   useEffect,
-  useId,
-  useMemo,
   useRef,
   useState,
   type CSSProperties,

@@ -15,14 +15,13 @@ import {
   VolumeX,
 } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { ChatSummary, GlassStyle, StatusItem } from "../types";
+import type { ChatSummary, StatusItem } from "../types";
 import { formatRelativeTime } from "../utils";
 import { Avatar } from "./Avatar";
 
 interface StatusViewProps {
   statuses: StatusItem[];
   chats?: ChatSummary[];
-  glassStyle: GlassStyle;
   dock?: ReactNode;
   /** Whose statuses to play right away. Without it, nothing plays until someone is chosen. */
   openAuthorJid?: string | null;
@@ -156,7 +155,6 @@ function AdjacentPreviewCard({ group, side, onClick }: PreviewCardProps) {
 export function StatusView({
   statuses,
   chats = [],
-  glassStyle,
   dock,
   openAuthorJid = null,
   onMarkViewed,

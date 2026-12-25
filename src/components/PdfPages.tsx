@@ -257,7 +257,6 @@ function PdfPage({ pdf, number, width, height, scale, query, current }: PdfPageP
       const offset = holder.map[(end ? at - 1 : at) - holder.start];
       return offset === undefined ? null : { node: holder.node, offset: end ? offset + 1 : offset };
     };
-    const key = `pdf-${number}`;
     const ranges: Range[] = [];
     for (let at = all.indexOf(words); at >= 0; at = all.indexOf(words, at + words.length)) {
       const from = place(at, false);

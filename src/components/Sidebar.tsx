@@ -15,14 +15,11 @@ import {
   Paperclip,
   Pin,
   PinOff,
-  Radio,
   Search,
-  Sparkles,
   SquarePen,
   Trash2,
   User,
   UserPlus,
-  Users,
   X,
 } from "lucide-react";
 import { useEffect, useState } from "react";

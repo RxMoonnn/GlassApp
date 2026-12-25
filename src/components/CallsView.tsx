@@ -12,7 +12,6 @@ import { useMemo, useState } from "react";
 import {
   type CallRecord,
   type ChatSummary,
-  type GlassStyle,
   isChannel,
 } from "../types";
 import { formatRelativeTime } from "../utils";
@@ -22,7 +21,6 @@ import { Avatar } from "./Avatar";
 interface CallsViewProps {
   calls: CallRecord[];
   chats: ChatSummary[];
-  glassStyle: GlassStyle;
   onStartCall: (chat: ChatSummary, isVideo: boolean) => void;
 }
 
@@ -59,7 +57,6 @@ function getCallOutcomeLabel(call: CallRecord): string {
 export function CallsView({
   calls,
   chats,
-  glassStyle,
   onStartCall,
 }: CallsViewProps) {
   const [filter, setFilter] = useState<CallFilter>("all");

@@ -1,5 +1,9 @@
 # Change log
 
+## 0.5.3 · Versión preliminar para Windows
+
+- Las fotos de contacto que acompañan a los avisos de Windows ya no se quedan en la carpeta temporal: cada una se borra a los dos minutos, y al abrir GlassApp se eliminan las que hubiera de antes.
+
 ## 0.5.2 · Versión preliminar para Windows
 
 - Un estado se queda en pausa mientras se mantiene presionado y sigue al soltarlo.

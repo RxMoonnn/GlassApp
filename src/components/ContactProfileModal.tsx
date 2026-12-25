@@ -24,18 +24,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { getChatMediaIndex, getFullProfilePicture } from "../api";
 import { saveFileAs } from "../utils/savedFiles";
-import type { ChatMessage, ChatSummary, GlassStyle } from "../types";
+import type { ChatMessage, ChatSummary } from "../types";
 import { formatChatListTime } from "../utils";
 import { isAssistant } from "../utils/account";
 import { Avatar } from "./Avatar";
 import { LiquidImageViewer } from "./LiquidImageViewer";
-import { LiquidVideoPlayer } from "./MediaPlayers";
 
 interface ContactProfileModalProps {
   open: boolean;
   chat: ChatSummary | null;
   messages: ChatMessage[];
-  glassStyle: GlassStyle;
   onClose: () => void;
   onSearchInChat: (chatJid: string) => void;
   onToggleMute: (chatJid: string, muted: boolean) => Promise<void>;
@@ -307,8 +305,6 @@ export function ContactProfileModal({
   }, [mergedMessages]);
 
   if (!open || !chat || typeof document === "undefined") return null;
-
-  const hue = Number.isFinite(chat.avatar_hue) ? chat.avatar_hue : 210;
 
   const runAction = async (key: string, fn: () => Promise<void>) => {
     if (busyAction) return;

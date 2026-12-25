@@ -85,7 +85,6 @@ import {
   type GlassStyle,
   isChannel,
   type NavTab,
-  type PresencePayload,
   type ReceiptStatus,
   type SavedSticker,
   type SessionSnapshot,
@@ -101,8 +100,6 @@ import { playMessageChime } from "./utils/sound";
 const STORAGE_BACKDROP = "glassapp.backdrop";
 /** Messages loaded per page from the local database. */
 const PAGE_SIZE = 80;
-/** Chats with fewer stored messages than this ask the phone for more when opened. */
-const SPARSE_CHAT_THRESHOLD = 20;
 const STORAGE_REDUCE_MOTION = "glassapp.reduceMotion";
 
 const STORAGE_THEME = "glassapp.theme";
@@ -258,7 +255,6 @@ export function App() {
   const chatsRef = useRef(chats);
   chatsRef.current = chats;
   const messagesByChatRef = useRef(messagesByChat);
-  const autoHistoryRequestedRef = useRef<Set<string>>(new Set());
   const fetchPhoneHistoryRef = useRef<((chatJid: string) => Promise<void>) | null>(null);
   messagesByChatRef.current = messagesByChat;
   const selectedJidRef = useRef(selectedJid);
@@ -398,7 +394,6 @@ export function App() {
       );
     } catch (err) {
       console.error("Failed to load chats:", err);
-    } finally {
     }
 
     // Load secondary workspace collections concurrently in the background
@@ -1019,7 +1014,6 @@ export function App() {
     });
     try {
       const existing = messagesByChatRef.current[chatJid] ?? [];
-      const beforeCount = existing.length;
       const oldestBefore = existing.reduce<number | null>(
         (min, m) => (min === null || m.timestamp < min ? m.timestamp : min),
         null
@@ -2154,7 +2148,6 @@ export function App() {
                 <CallsView
                   calls={calls}
                   chats={chats}
-                  glassStyle={glassStyle}
                   onStartCall={handleStartCall}
                 />
               )}
@@ -2163,7 +2156,6 @@ export function App() {
                 <StatusView
                   statuses={statuses}
                   chats={chats}
-                  glassStyle={glassStyle}
                   openAuthorJid={statusAuthorJid}
                   onMarkViewed={handleMarkStatusViewed}
                   onDownloadStatusMedia={handleDownloadStatusMedia}
@@ -2194,7 +2186,6 @@ export function App() {
               {activeTab === "communities" && (
                 <CommunitiesView
                   chats={chats}
-                  glassStyle={glassStyle}
                   onOpenGroup={handleSelectChat}
                 />
               )}
@@ -2203,7 +2194,6 @@ export function App() {
                 <StarredView
                   messages={starredMessages}
                   chats={chats}
-                  glassStyle={glassStyle}
                   onJumpToChat={handleSelectChat}
                   onUnstar={handleToggleStar}
                 />
@@ -2238,7 +2228,6 @@ export function App() {
             open={Boolean(profileChat)}
             chat={profileChat}
             messages={profileMessages}
-            glassStyle={glassStyle}
             onClose={() => setProfileChatJid(null)}
             onSearchInChat={(jid) => {
               setProfileChatJid(null);
