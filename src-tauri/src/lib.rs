@@ -5,6 +5,7 @@ mod notifications;
 pub mod db;
 mod downloads;
 mod previews;
+mod updates;
 mod desktop;
 pub mod models;
 pub mod wa;
@@ -851,6 +852,7 @@ pub fn run() {
                 downloads::path_exists,
                 downloads::open_saved_file,
                 previews::get_link_preview,
+                updates::check_for_updates,
                 get_message_extras,
                 start_whatsapp,
                 logout_whatsapp,

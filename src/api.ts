@@ -354,6 +354,17 @@ export async function getLinkPreview(url: string, ask = false): Promise<LinkPrev
   return invoke<LinkPreview>("get_link_preview", { url, ask });
 }
 
+export interface UpdateCheck {
+  state: "newer" | "current" | "unavailable";
+  latest: string | null;
+  url: string;
+}
+
+export async function checkForUpdates(): Promise<UpdateCheck> {
+  if (!isTauriEnv()) return { state: "current", latest: null, url: "https://github.com/RxMoonnn/GlassApp/releases" };
+  return invoke<UpdateCheck>("check_for_updates");
+}
+
 export async function downloadStatusMedia(statusId: string): Promise<StatusItem> {
   if (!isTauriEnv()) {
     const existing = demo.demoStatuses.find((s) => s.id === statusId);

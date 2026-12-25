@@ -1,5 +1,10 @@
 # Change log
 
+## 0.4.2 · Versión preliminar para Windows
+
+- La versión se ve en Ajustes, al final de la lista y en la sección nueva Acerca de.
+- Ajustes, Acerca de busca en GitHub si hay una versión más reciente y abre su página de descarga.
+
 ## 0.4.1 · Versión preliminar para Windows
 
 - El video de la otra persona se ve al derecho y tu vista previa ya no sale invertida.

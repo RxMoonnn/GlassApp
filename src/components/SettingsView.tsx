@@ -1,4 +1,4 @@
-import { Bell, HardDrive, Headphones, Lock, Palette, User } from "lucide-react";
+import { Bell, HardDrive, Headphones, Info, Lock, Palette, User } from "lucide-react";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { getFullProfilePicture } from "../api";
 import { ACCENTS, type AccentId, type SessionSnapshot, type ThemeChoice } from "../types";
@@ -6,6 +6,7 @@ import { formatJidAsPhone } from "../utils";
 import type { CristalSettings as CristalValue } from "../utils/cristal";
 import { isRingtoneEnabled, setRingtoneEnabled, startRingtone } from "../utils/ringtone";
 import { isSoundEnabled, playMessageChime, setSoundEnabled } from "../utils/sound";
+import { AboutSettings, APP_VERSION } from "./AboutSettings";
 import { Avatar } from "./Avatar";
 import { CristalSettings } from "./CristalSettings";
 import { DeviceSettings } from "./DeviceSettings";
@@ -38,6 +39,7 @@ const SECTIONS = [
   { id: "privacy", label: "Privacidad", icon: Lock },
   { id: "audio", label: "Audio y llamadas", icon: Headphones },
   { id: "device", label: "Este equipo", icon: HardDrive },
+  { id: "about", label: "Acerca de", icon: Info },
 ] as const;
 type SectionId = (typeof SECTIONS)[number]["id"];
 
@@ -184,6 +186,9 @@ export function SettingsView({
             </button>
           );
         })}
+        <p className="mt-auto px-3 py-4 text-[13px]" style={{ color: "var(--text-secondary)" }}>
+          GlassApp {APP_VERSION}
+        </p>
       </div>
 
       <div className="glass-scroll min-w-0 flex-1 overflow-y-auto px-12 py-9">
@@ -348,7 +353,8 @@ export function SettingsView({
             </SettingRow>
           )}
 
-          {section !== "account" && section !== "appearance" && <DeviceSettings section={section} />}
+          {section === "about" && <AboutSettings />}
+          {section !== "account" && section !== "appearance" && section !== "about" && <DeviceSettings section={section} />}
         </div>
       </div>
     </section>
