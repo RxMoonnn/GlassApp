@@ -1,7 +1,7 @@
 {
   "name": "glassapp",
   "private": true,
-  "version": "0.5.3",
+  "version": "0.5.4",
   "description": "Minimalist WhatsApp desktop client crafted with Apple Liquid Glass and Prism Dock.",
   "type": "module",
   "scripts": {

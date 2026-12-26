@@ -1,5 +1,11 @@
 # Change log
 
+## 0.5.4 · Versión preliminar para Windows
+
+- Al abrir Estados, el primero que falta por ver se reproduce solo después de un segundo. Desde ese momento cuenta como visto, y su autor puede saberlo.
+- Un clic sobre un estado lo pausa y otro lo reanuda. Mantenerlo presionado lo pausa solo hasta soltarlo.
+- Si se cambia de ventana, el estado espera y sigue al volver, en lugar de quedarse en pausa.
+
 ## 0.5.3 · Versión preliminar para Windows
 
 - Las fotos de contacto que acompañan a los avisos de Windows ya no se quedan en la carpeta temporal: cada una se borra a los dos minutos, y al abrir GlassApp se eliminan las que hubiera de antes.

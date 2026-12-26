@@ -7,7 +7,7 @@ import { build } from "esbuild";
 import { JSDOM } from "jsdom";
 import { act, createElement, useState } from "react";
 
-const { window } = new JSDOM("<!doctype html><body></body>");
+const { window } = new JSDOM("<!doctype html><body></body>", { pretendToBeVisual: true });
 // Step through each story using the actual navigation buttons, independent of wall time.
 window.requestAnimationFrame = () => 1;
 window.cancelAnimationFrame = () => {};
@@ -100,20 +100,45 @@ test("a story stays paused while it is pressed", async t => {
   // The buttons and the reply box keep working as before.
   await press(host.querySelector("[data-story] input"));
   assert.equal(calls.at(-1), "play");
-  // Releasing does not resume what was paused with its button.
+  // Releasing a long press does not resume what was paused with its button.
   await act(() => host.querySelector('[aria-label="Pausar estado"]').click());
   await press(host.querySelector("[data-story] video"));
+  await act(() => wait(300));
   await release();
   assert.equal(calls.at(-1), "pause");
 });
 
-test("nothing counts as seen until a status is played", async t => {
+test("a click pauses a story and another click plays it again", async t => {
+  const calls = [];
+  window.Element.prototype.setPointerCapture = () => {};
+  window.HTMLMediaElement.prototype.pause = () => { calls.push("pause"); };
+  window.HTMLMediaElement.prototype.play = async () => { calls.push("play"); };
+  const host = await show(t, {
+    statuses: [story("v", "Ana", 5, { kind: "video", media_data_url: "data:video/mp4;base64,AA==" })],
+  });
+  await act(() => wait(1100));
+  const click = async () => {
+    await act(() => host.querySelector("[data-story] video").dispatchEvent(new window.MouseEvent("pointerdown", { bubbles: true, button: 0 })));
+    await act(() => window.dispatchEvent(new window.MouseEvent("pointerup")));
+  };
+  await click();
+  assert.equal(calls.at(-1), "pause");
+  await act(() => wait(300));
+  assert.equal(calls.at(-1), "pause");
+  await click();
+  assert.equal(calls.at(-1), "play");
+});
+
+test("opening the statuses plays the first one after a second, only while the window is in front", async t => {
   const viewed = [];
-  const host = await show(t, { statuses: [story("a", "Ana", 5)], onMarkViewed: async id => { viewed.push(id); } });
+  await show(t, { statuses: [story("a", "Ana", 5)], onMarkViewed: async id => { viewed.push(id); } });
+  await act(() => window.dispatchEvent(new window.Event("blur")));
   await act(() => wait(1200));
   assert.deepEqual(viewed, []);
-  await act(() => host.querySelector('[aria-label="Reproducir estados de Ana"]').click());
-  await act(() => wait(1200));
+  await act(() => window.dispatchEvent(new window.Event("focus")));
+  await act(() => wait(600));
+  assert.deepEqual(viewed, []);
+  await act(() => wait(600));
   assert.deepEqual(viewed, ["a"]);
 });
 
@@ -153,19 +178,18 @@ test("marking a story viewed does not skip the next author or replay a previous 
   assert.deepEqual(viewed, []);
   assert.equal(previous().disabled, true);
   assert.equal(next().disabled, false);
-  // The first one was only on display: it was never played.
+  // Moving past one that was about to play counts as having seen it.
   await act(() => next().click());
-  assert.deepEqual(viewed, []);
+  assert.deepEqual(viewed, ["Alfa"]);
   await act(() => wait(1100));
-  assert.deepEqual(viewed, ["Beta"]);
+  assert.deepEqual(viewed, ["Alfa", "Beta"]);
   await act(() => previous().click());
   assert.equal(previous().disabled, true);
   await act(() => next().click());
   await act(() => next().click());
-  // Moving past one that was about to play counts as having seen it.
-  assert.deepEqual(viewed, ["Beta", "Alfa"]);
+  assert.deepEqual(viewed, ["Alfa", "Beta"]);
   await act(() => wait(1100));
-  assert.deepEqual(viewed, ["Beta", "Alfa", "Gamma"]);
+  assert.deepEqual(viewed, ["Alfa", "Beta", "Gamma"]);
   assert.equal(next().disabled, true);
 });
 

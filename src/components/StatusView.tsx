@@ -23,7 +23,7 @@ interface StatusViewProps {
   statuses: StatusItem[];
   chats?: ChatSummary[];
   dock?: ReactNode;
-  /** Whose statuses to play right away. Without it, nothing plays until someone is chosen. */
+  /** Whose statuses to play first. Without it, playback starts with the first person listed. */
   openAuthorJid?: string | null;
   onMarkViewed: (id: string) => Promise<void>;
   onDownloadStatusMedia: (statusId: string) => Promise<StatusItem | null>;
@@ -48,6 +48,8 @@ const IMAGE_STORY_DURATION_MS = 6000;
 const IMAGE_THUMB_THRESHOLD = 24000;
 /** Every story stays still this long before it plays, which also gives its file time to arrive. */
 const START_DELAY_MS = 1000;
+/** A press shorter than this is a click; a longer one only holds the story while it lasts. */
+const CLICK_MS = 250;
 /** Stories after the current one that are made ready in advance. */
 const PRELOAD_AHEAD = 3;
 
@@ -268,12 +270,13 @@ export function StatusView({
     openGroup?.author_jid ?? null
   );
   const [storyIndex, setStoryIndex] = useState(openGroup ? resumeIndex(openGroup) : 0);
-  // The author can see who watched, so nothing plays or counts as seen before the person asks.
-  const [begun, setBegun] = useState(Boolean(openGroup));
   const [pausedByUser, setIsPaused] = useState(false);
   // Pressing on the story holds it still until it is released.
   const [held, setHeld] = useState(false);
-  const isPaused = pausedByUser || held || !begun;
+  const pressedAtRef = useRef(0);
+  // Nothing plays, or counts as seen, while the window is not in front.
+  const [away, setAway] = useState(document.hidden);
+  const isPaused = pausedByUser || held || away;
   const [isReplyFocused, setIsReplyFocused] = useState(false);
   const [muted, setMuted] = useState(true);
   const [progress, setProgress] = useState(0); // 0..1 for current segment
@@ -303,7 +306,7 @@ export function StatusView({
     if (!selectedAuthorJid || !sliderGroups.some((g) => g.author_jid === selectedAuthorJid)) {
       setSelectedAuthorJid(sliderGroups[0].author_jid);
       setStoryIndex(resumeIndex(sliderGroups[0]));
-      setBegun(false);
+      setIsPaused(false);
       setProgress(0);
     }
   }, [sliderGroups, selectedAuthorJid, viewingMutedMode, mutedGroups.length, activeGroups.length]);
@@ -367,42 +370,40 @@ export function StatusView({
 
   useEffect(() => {
     const id = currentStory?.id;
-    if (!id || !begun) return;
+    if (!id || away) return;
     const timer = window.setTimeout(() => setStartedId(id), START_DELAY_MS);
     return () => {
       window.clearTimeout(timer);
       setStartedId(null);
     };
-  }, [currentStory?.id, begun]);
+  }, [currentStory?.id, away]);
   const hasStarted = Boolean(currentStory && startedId === currentStory.id);
 
   const markCurrentViewed = useCallback(() => {
-    if (begun && currentStory && !currentStory.viewed) void onMarkViewed(currentStory.id);
-  }, [begun, currentStory, onMarkViewed]);
+    if (currentStory && !currentStory.viewed) void onMarkViewed(currentStory.id);
+  }, [currentStory, onMarkViewed]);
 
   // A story counts as seen once it starts, or when the person moves past it before that.
   useEffect(() => {
     if (hasStarted) markCurrentViewed();
   }, [hasStarted, markCurrentViewed]);
 
-  const begin = useCallback(() => {
-    if (begun) return;
-    setBegun(true);
-    setIsPaused(false);
-  }, [begun]);
+  const togglePaused = useCallback(() => {
+    setIsPaused((p) => !p);
+    // Playing again after the last story shows it from its beginning.
+    setProgress((p) => (p >= 1 ? 0 : p));
+  }, []);
 
   useEffect(() => {
     if (!held) return;
-    const release = () => setHeld(false);
+    const release = (event: Event) => {
+      setHeld(false);
+      if (event.type === "pointerup" && performance.now() - pressedAtRef.current < CLICK_MS) togglePaused();
+    };
     const events = ["pointerup", "pointercancel", "blur"];
     events.forEach((name) => window.addEventListener(name, release));
     return () => events.forEach((name) => window.removeEventListener(name, release));
-  }, [held]);
-
-  const togglePaused = useCallback(() => {
-    if (begun) setIsPaused((p) => !p);
-    else begin();
-  }, [begun, begin]);
+  }, [held, togglePaused]);
 
   const selectGroup = useCallback((group: SenderStatusGroup) => {
     markCurrentViewed();
@@ -410,13 +411,12 @@ export function StatusView({
     setStoryIndex(resumeIndex(group));
     setProgress(0);
     setIsPaused(false);
-    setBegun(true);
   }, [markCurrentViewed]);
 
   const goPrev = useCallback(() => {
     if (!activeGroup) return;
     markCurrentViewed();
-    begin();
+    setIsPaused(false);
     if (safeIndex > 0) {
       setStoryIndex(safeIndex - 1);
       setProgress(0);
@@ -427,12 +427,11 @@ export function StatusView({
       setStoryIndex(prevGroup.items.length - 1);
       setProgress(0);
     }
-  }, [activeGroup, safeIndex, prevGroup, markCurrentViewed, begin]);
+  }, [activeGroup, safeIndex, prevGroup, markCurrentViewed]);
 
   const goNext = useCallback(() => {
     if (!activeGroup) return;
     markCurrentViewed();
-    begin();
     if (safeIndex < activeGroup.items.length - 1) {
       setStoryIndex(safeIndex + 1);
       setProgress(0);
@@ -447,7 +446,13 @@ export function StatusView({
       setProgress(1);
       setIsPaused(true);
     }
-  }, [activeGroup, safeIndex, nextGroup, markCurrentViewed, begin]);
+  }, [activeGroup, safeIndex, nextGroup, markCurrentViewed]);
+
+  // Asking for the next story plays it. One that follows on its own respects a pause.
+  const skipToNext = useCallback(() => {
+    setIsPaused(false);
+    goNext();
+  }, [goNext]);
 
   // Reset progress when active story changes
   useEffect(() => {
@@ -511,7 +516,7 @@ export function StatusView({
         goPrev();
       } else if (e.key === "ArrowRight") {
         e.preventDefault();
-        goNext();
+        skipToNext();
       } else if (e.code === "Space" || e.key === " ") {
         e.preventDefault();
         togglePaused();
@@ -519,27 +524,19 @@ export function StatusView({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [goPrev, goNext, togglePaused]);
+  }, [goPrev, skipToNext, togglePaused]);
 
-  // Auto-pause story playback when the window loses focus or tab becomes hidden
+  // Playback waits while the window is not in front, and goes on when the person comes back.
   useEffect(() => {
-    const pausePlayback = () => {
-      setIsPaused(true);
-      const vid = videoRef.current;
-      if (vid && !vid.paused) {
-        vid.pause();
-      }
-    };
-    const onVisibilityChange = () => {
-      if (document.hidden) {
-        pausePlayback();
-      }
-    };
-    window.addEventListener("blur", pausePlayback);
-    document.addEventListener("visibilitychange", onVisibilityChange);
+    const leave = () => setAway(true);
+    const comeBack = () => setAway(document.hidden);
+    window.addEventListener("blur", leave);
+    window.addEventListener("focus", comeBack);
+    document.addEventListener("visibilitychange", comeBack);
     return () => {
-      window.removeEventListener("blur", pausePlayback);
-      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("blur", leave);
+      window.removeEventListener("focus", comeBack);
+      document.removeEventListener("visibilitychange", comeBack);
     };
   }, []);
 
@@ -813,6 +810,8 @@ export function StatusView({
               if (e.button !== 0 || target.closest("button, input, textarea, form")) return;
               // Keeps the release even when it happens outside the window.
               e.currentTarget.setPointerCapture?.(e.pointerId);
+              // Clicking away from the reply box only leaves it.
+              pressedAtRef.current = isReplyFocused ? -Infinity : performance.now();
               setHeld(true);
             }}
             onDragStart={(e) => e.preventDefault()}
@@ -907,17 +906,12 @@ export function StatusView({
               </div>
             )}
 
-            {!begun && (
-              <button
-                type="button"
-                onClick={begin}
-                aria-label={`Reproducir estados de ${activeGroup.author_name}`}
-                className="absolute inset-0 z-10 flex cursor-pointer items-center justify-center bg-black/35"
-              >
+            {pausedByUser && (
+              <span className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
                 <span className="flex h-16 w-16 items-center justify-center rounded-full bg-black/60 text-white">
                   <Play className="h-7 w-7 translate-x-[2px] fill-current" />
                 </span>
-              </button>
+              </span>
             )}
 
             {currentStory.kind !== "text" && failedIds[currentStory.id] && (
@@ -946,7 +940,7 @@ export function StatusView({
                       type="button"
                       onClick={() => {
                         markCurrentViewed();
-                        begin();
+                        setIsPaused(false);
                         setStoryIndex(idx);
                         setProgress(0);
                       }}
@@ -1110,7 +1104,7 @@ export function StatusView({
           {/* Next Floating Glass Chevron */}
           <button
             type="button"
-            onClick={goNext}
+            onClick={skipToNext}
             disabled={!canGoNext}
             aria-label="Siguiente estado"
             className={"icon-btn disabled:pointer-events-none disabled:opacity-30"}
